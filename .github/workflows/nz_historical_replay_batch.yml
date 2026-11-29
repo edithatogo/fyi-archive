@@ -71,7 +71,7 @@ jobs:
           test "$DELAY_SECONDS" -ge 1 && test "$DELAY_SECONDS" -le 10
           test "$RETRIES" -le 1
       - name: Download source-index evidence
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: nz-historical-source-index-${{ inputs.source_run_id }}
           path: .tmp/source-index
