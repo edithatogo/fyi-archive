@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -79,6 +80,34 @@ def test_run_seed_stops_at_max_requests(tmp_path: Path) -> None:
 
     assert summary["processed"] == 1
     assert summary["stop_reason"] == "max_requests"
+
+
+def test_seed_does_not_start_capture_when_queue_read_uses_remaining_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr("fyi_archive.seed.time.monotonic", lambda: clock[0])
+
+    def slow_queue() -> Iterator[SeedRequest]:
+        clock[0] = 65
+        yield SeedRequest(42, "fictional")
+
+    def reject_capture(*_args: object) -> dict[str, str]:
+        pytest.fail("seed started a capture after its runtime expired")
+
+    ledger = tmp_path / "ledger.jsonl"
+    summary = run_seed(
+        requests=slow_queue(),
+        ledger_path=ledger,
+        data_dir=tmp_path,
+        derived_dir=tmp_path / "derived",
+        caps=SeedCaps(max_runtime_minutes=1),
+        dry_run=False,
+        capture=reject_capture,
+    )
+    assert summary["stop_reason"] == "max_runtime_minutes"
+    assert summary["processed"] == 0
+    assert not ledger.exists()
 
 
 def test_requests_from_jsonl_streams_discovered_rows_in_source_order(

@@ -30,6 +30,7 @@ from fyi_archive.cli import app
 from fyi_archive.manifest import load_request_directory_record
 from fyi_archive.offline_seed import SourceEvidence, capture_offline_evidence, request_attachments
 from fyi_archive.process_projection import build_process_projection, verify_process_projection
+from fyi_archive.rust_seed import capture_rust_request
 from fyi_archive.seed import CaptureError, SeedCaps, SeedRequest, load_ledger, run_seed
 
 FIXTURE = Path(__file__).parent / "fixtures" / "offline-seed-v1"
@@ -81,13 +82,24 @@ def _write_rows(path: Path, rows: list[dict[str, Any]]) -> Path:
     return path
 
 
-@pytest.mark.parametrize("max_bytes", [4, 100_000])
+@pytest.mark.parametrize("budget", ["response", "artifacts", "next_resource", "whole_case"])
 def test_seed_cli_passes_remaining_bounds_to_rust(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     source_evidence: tuple[SourceEvidence, ...],
-    max_bytes: int,
+    budget: str,
 ) -> None:
+    first = source_evidence[0]
+    first_bytes = sum(
+        path.stat().st_size
+        for path in (first.raw, first.result, first.receipt, first.wacz, first.link)
+    )
+    max_bytes = {
+        "response": 4,
+        "artifacts": first_bytes - 1,
+        "next_resource": first_bytes,
+        "whole_case": 100_000,
+    }[budget]
     executable = tmp_path / "selected-cli"
     executable.touch(mode=0o700)
     recorded: list[tuple[str, int, str]] = []
@@ -155,8 +167,8 @@ def test_seed_cli_passes_remaining_bounds_to_rust(
     assert result.exit_code == 0, result.output
     limits = [limit for _, limit, _ in recorded]
     assert limits[0] == max_bytes
-    if max_bytes == 4:
-        assert limits == [4]
+    if budget != "whole_case":
+        assert limits == [max_bytes]
         assert verification_count == 0
         assert not derived.exists()
         assert _read_rows(ledger)[0]["status"] == "failed"
@@ -170,6 +182,11 @@ def test_seed_cli_passes_remaining_bounds_to_rust(
 @pytest.mark.parametrize(
     ("payload", "page"),
     [
+        ({"attachments": {}}, b""),
+        ({"documents": [{}]}, b""),
+        ({"attachments": [{}]}, b""),
+        ({"attachments": ["/attachments/document.txt"]}, b""),
+        ({"attachments": [{"url": "/attachments/document.txt", "content_type": 1}]}, b""),
         ({"attachments": [{"url": "https://other.invalid/attachments/document.txt"}]}, b""),
         ({"incoming_messages": [{"attachments": [{"url": "/attachments/document.txt"}]}]}, b""),
         ({}, b'<a href="/request/different/response/1/attach/1/document.txt">File</a>'),
@@ -180,6 +197,64 @@ def test_rust_seed_rejects_unaccounted_attachment_inventory(
 ) -> None:
     with pytest.raises(ValueError, match="attachment"):
         request_attachments(payload, page, "https://source.invalid/request/fictional_seed_case")
+
+
+@pytest.mark.parametrize("has_declared_attachment", [False, True])
+def test_rust_seed_rejects_too_many_combined_attachments(
+    monkeypatch: pytest.MonkeyPatch, has_declared_attachment: bool
+) -> None:
+    monkeypatch.setattr(offline_seed, "MAX_ATTACHMENT_COUNT", 1)
+    page_url = "https://source.invalid/request/fictional_seed_case"
+    path = "/request/fictional_seed_case/response/1/attach/"
+    first = f"{path}1/first.txt"
+    second = f'<a href="{path}2/second.txt">Second attachment</a>'
+    payload = {"attachments": [{"url": first}]} if has_declared_attachment else {}
+    page = second if has_declared_attachment else f'<a href="{first}">First attachment</a>{second}'
+    with pytest.raises(ValueError, match="attachment inventory exceeds its limit"):
+        request_attachments(payload, page.encode(), page_url)
+
+
+@pytest.mark.parametrize("condition", ["invalid_id", "symlink", "existing_capture"])
+def test_rust_seed_checks_destination_before_acquisition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, condition: str
+) -> None:
+    data = tmp_path / "data"
+    derived = tmp_path / "derived"
+    existing = derived / str(REQUEST.request_id) / "request.json"
+    request = REQUEST
+    if condition == "invalid_id":
+        request = replace(REQUEST, request_id="non-numeric")
+    elif condition == "symlink":
+        data.symlink_to(tmp_path)
+    else:
+        existing.parent.mkdir(parents=True)
+        existing.write_text("original evidence", encoding="utf-8")
+
+    def reject_source(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("invalid seed destination reached the Rust subprocess")
+
+    monkeypatch.setattr(subprocess, "run", reject_source)
+    with pytest.raises(CaptureError):
+        capture_rust_request(
+            request,
+            data,
+            tmp_path / "dist",
+            SeedCaps(),
+            (),
+            cli=tmp_path / "selected-cli",
+            base_url="https://source.invalid",
+            derived_root=derived,
+            rate_limit_name="fictional",
+            minimum_interval=0,
+        )
+    assert not (data / "_state").exists()
+    if condition == "existing_capture":
+        assert existing.read_text(encoding="utf-8") == "original evidence"
+
+
+def test_seed_refuses_subprocess_after_deadline() -> None:
+    with pytest.raises(ValueError, match="seed runtime exhausted"):
+        offline_seed.remaining_timeout(deadline=0.0, limit=30)
 
 
 def test_rust_seed_deduplicates_direct_links_and_ignores_html_conversions() -> None:
