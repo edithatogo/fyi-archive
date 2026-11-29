@@ -541,7 +541,7 @@ def parse_retry_after(value: str | None, *, now: datetime, ceiling_seconds: floa
         return min(float(stripped), ceiling_seconds)
     try:
         parsed = email.utils.parsedate_to_datetime(stripped)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if parsed is None:
         return None

@@ -111,7 +111,7 @@ def fetch_cdx(
     try:
         page_value = count_payload[1][0]
         page_count = None if page_value is None else int(page_value)
-    except (IndexError, TypeError, ValueError):
+    except IndexError, TypeError, ValueError:
         page_count = None
     page_cap = max_pages if max_pages is not None else 30
     if page_count is not None:

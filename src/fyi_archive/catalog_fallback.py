@@ -26,6 +26,15 @@ MAX_CATALOG_ARCHIVE_ENTRIES = 32
 MAX_CATALOG_MEMBER_BYTES = 8 * 1024 * 1024
 MAX_CATALOG_UNCOMPRESSED_BYTES = 16 * 1024 * 1024
 
+_ZIP_DECOMPRESSION_ERRORS: tuple[type[Exception], ...] = (lzma.LZMAError, zlib.error)
+try:
+    from compression.zstd import ZstdError
+except ImportError:
+    # Some Python builds do not provide the standard-library Zstandard codec.
+    pass
+else:
+    _ZIP_DECOMPRESSION_ERRORS += (ZstdError,)
+
 
 class ReadableResponse(Protocol):
     """Minimal response interface needed for bounded reads."""
@@ -95,8 +104,7 @@ def parse_catalog_archive(archive: bytes) -> tuple[dict[str, Any], dict[str, Any
         KeyError,
         NotImplementedError,
         RuntimeError,
-        lzma.LZMAError,
-        zlib.error,
+        *_ZIP_DECOMPRESSION_ERRORS,
         json.JSONDecodeError,
     ) as error:
         raise CatalogArtifactError(f"catalog artifact validation failed: {error}") from error

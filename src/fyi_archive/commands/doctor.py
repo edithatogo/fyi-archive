@@ -53,7 +53,7 @@ def get_manifest_counts(
                 "instance_id": instance_id,
                 "jurisdiction": requested_jurisdiction,
             }
-        except (OSError, json.JSONDecodeError):
+        except OSError, json.JSONDecodeError:
             pass
 
     # Fall back to the live HF dataset when local manifests are absent (monitor checkout).

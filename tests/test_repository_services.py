@@ -25,7 +25,9 @@ def test_codecov_policy_matches_repository_coverage_floor() -> None:
     assert policy.count("target: 90%") == 2
     assert "require_ci_to_pass: true" in policy
     assert "if_ci_failed: error" in policy
-    assert "if: matrix.python-version == '3.12'" in workflow
+    assert 'python-version-file: ".python-version"' in workflow
+    assert "matrix.python-version" not in workflow
+    assert "continue-on-error" not in workflow
     assert "disable_search: true" in workflow
     assert "fail_ci_if_error: true" in workflow
     assert "flags: unit" in workflow

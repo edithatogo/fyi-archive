@@ -6,6 +6,8 @@ import hashlib
 import io
 import json
 import lzma
+import runpy
+import sys
 import urllib.error
 import zipfile
 from pathlib import Path
@@ -137,6 +139,38 @@ def test_catalog_archive_wraps_lzma_decompression_errors(monkeypatch) -> None:
     monkeypatch.setattr(zipfile.ZipFile, "open", fail_open)
     with pytest.raises(catalog_fallback.CatalogArtifactError, match="compression options"):
         catalog_fallback.parse_catalog_archive(archive.getvalue())
+
+
+def test_catalog_archive_wraps_zstandard_decompression_errors(monkeypatch) -> None:
+    zstd = pytest.importorskip(
+        "compression.zstd", reason="requires standard-library Zstandard ZIP support"
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("discovered_bodies.json", "{}")
+        bundle.writestr("discovered_bodies.provenance.json", "{}")
+
+    def fail_open(*_args, **_kwargs):
+        raise zstd.ZstdError("invalid Zstandard frame")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", fail_open)
+    with pytest.raises(catalog_fallback.CatalogArtifactError, match="invalid Zstandard frame"):
+        catalog_fallback.parse_catalog_archive(archive.getvalue())
+
+
+def test_catalog_archive_reads_deflate_without_optional_zstandard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "compression.zstd", None)
+    assert catalog_fallback.__file__ is not None
+    parse_archive = runpy.run_path(catalog_fallback.__file__)["parse_catalog_archive"]
+    catalog = {"bodies": [], "provenance": {"payload_sha256": "0" * 64}}
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("discovered_bodies.json", json.dumps(catalog))
+        bundle.writestr("discovered_bodies.provenance.json", "{}")
+
+    assert parse_archive(archive.getvalue()) == (catalog, {})
 
 
 def test_restore_requires_token_and_verified_files(monkeypatch, tmp_path: Path) -> None:

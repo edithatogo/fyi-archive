@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import zipfile
+from importlib.metadata import distribution
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +51,27 @@ def prepare_corpora(corpus_root: Path) -> None:
         (directory / f"seed-{name}").write_bytes(data)
 
 
+def qualify_atheris() -> None:
+    """Check the installed candidate's instrumentation and crash discovery."""
+    test_dir = Path(str(distribution("atheris").locate_file("atheris")))
+    tests = (
+        ("version_dependent_test.py",),
+        ("instrument_bytecode_test.py",),
+        (
+            "fuzz_test.py",
+            "IntegrationTests.testBytesComparison",
+            "IntegrationTests.testStringComparison",
+            "IntegrationTests.testUtf8Comparison",
+        ),
+    )
+    for script, *selection in tests:
+        subprocess.run(
+            [sys.executable, str(test_dir / script), *selection],
+            check=True,
+            timeout=30,
+        )
+
+
 def main() -> int:
     """Run bounded targets serially and return the first failing status."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -62,7 +84,11 @@ def main() -> int:
         parser.error(f"--seconds-per-target must be between 1 and {MAX_SECONDS_PER_TARGET}")
     if not 128 <= args.rss_limit_mb <= MAX_RSS_MB:
         parser.error(f"--rss-limit-mb must be between 128 and {MAX_RSS_MB}")
+    expected_python = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    if ".".join(map(str, sys.version_info[:3])) != expected_python:
+        parser.error(f"this gate requires Python {expected_python}")
 
+    qualify_atheris()
     prepare_corpora(args.corpus_root)
     args.artifact_root.mkdir(parents=True, exist_ok=True)
     environment = dict(os.environ)
