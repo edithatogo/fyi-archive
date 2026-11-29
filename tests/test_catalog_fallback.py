@@ -139,6 +139,21 @@ def test_catalog_archive_wraps_lzma_decompression_errors(monkeypatch) -> None:
         catalog_fallback.parse_catalog_archive(archive.getvalue())
 
 
+def test_catalog_archive_wraps_zstandard_decompression_errors(monkeypatch) -> None:
+    zstd = pytest.importorskip("compression.zstd", reason="requires standard-library Zstandard ZIP support")
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("discovered_bodies.json", "{}")
+        bundle.writestr("discovered_bodies.provenance.json", "{}")
+
+    def fail_open(*_args, **_kwargs):
+        raise zstd.ZstdError("invalid Zstandard frame")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", fail_open)
+    with pytest.raises(catalog_fallback.CatalogArtifactError, match="invalid Zstandard frame"):
+        catalog_fallback.parse_catalog_archive(archive.getvalue())
+
+
 def test_restore_requires_token_and_verified_files(monkeypatch, tmp_path: Path) -> None:
     with pytest.raises(catalog_fallback.CatalogArtifactError, match="GITHUB_TOKEN"):
         catalog_fallback.restore_latest_verified_catalog(
