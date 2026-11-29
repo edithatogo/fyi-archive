@@ -10,8 +10,12 @@ Run all targets with bounded resources:
 
 ```bash
 uv sync --frozen
-uv run --with atheris==3.1.0 python scripts/run_fuzzers.py --seconds-per-target 30
+uv pip install --python .venv/bin/python --requirement fuzz/requirements.txt
+.venv/bin/python scripts/run_fuzzers.py --seconds-per-target 30
 ```
+
+The runner qualifies the pinned Atheris candidate with its installed opcode,
+bytecode instrumentation and crash-discovery tests before running the targets.
 
 Crashes and timeouts are written below `fuzz/artifacts/`. Inputs must contain no
 production data, credentials, or correspondence; CI retains only generated failure cases.

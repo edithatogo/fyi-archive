@@ -1,8 +1,8 @@
 # Maximal quality profile
 
-The archive uses a locked Python 3.12 production environment. Python 3.13 and
-3.14 run as non-blocking canaries until all native dependencies and the
-cross-repository contract matrix are verified.
+The archive uses Python 3.15.2 from `.python-version` and the committed
+dependency lock. The coverage-guided fuzz gate checks its pinned Atheris
+candidate's instrumentation before exercising all three archive parsers.
 
 Stable Ruff lint and formatting, ty, tests, coverage, schema/provenance/digest
 checks, workflow syntax, SBOM generation, dependency hygiene, and security
