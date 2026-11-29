@@ -339,6 +339,16 @@ def capture_with_retry(
     raise last_error
 
 
+def _retained_legacy_bytes(derived: Path, capture: dict[str, Any]) -> int:
+    paths = set(derived.rglob("*")) if derived.is_dir() else {derived}
+    for key in ("warc_path", "wacz_path"):
+        if capture.get(key):
+            paths.add(Path(capture[key]))
+    paths.update(Path(record["path"]) for record in capture.get("resources", []) if record.get("path"))
+    regular = {path.resolve() for path in paths if not path.is_symlink() and path.is_file()}
+    return sum(path.stat().st_size for path in regular)
+
+
 def run_seed(
     *,
     requests: Iterable[SeedRequest],
@@ -364,6 +374,7 @@ def run_seed(
     failed = 0
     skipped = 0
     bytes_written = 0
+    source_response_bytes: int | None = 0
     stop_reason: str | None = None
     last_capture_at: float | None = None
 
@@ -387,6 +398,7 @@ def run_seed(
             continue
 
         size = None
+        source_size: int | None = 0
         if dry_run:
             output_path = dry_run_capture(request, derived_dir)
         else:
@@ -434,8 +446,21 @@ def run_seed(
                 size = capture_summary.get("bytes_written")
                 if not isinstance(size, int) or isinstance(size, bool) or size < 0:
                     raise ValueError("capture must report a non-negative byte count")
+                source_size = capture_summary.get("source_response_bytes")
+            else:
+                size = _retained_legacy_bytes(output_path, capture_summary)
+                source_size = capture_summary.get("bytes_written")
         if size is None:
             size = output_path.stat().st_size if output_path.exists() else 0
+        if source_size is not None and (
+            not isinstance(source_size, int) or isinstance(source_size, bool) or source_size < 0
+        ):
+            msg = "capture source response bytes must be a non-negative integer"
+            raise ValueError(msg)
+        if source_size is None or source_response_bytes is None:
+            source_response_bytes = None
+        else:
+            source_response_bytes += source_size
         bytes_written += size
         processed += 1
         append_ledger(
@@ -444,6 +469,7 @@ def run_seed(
                 "request_id": request.request_id,
                 "status": "completed",
                 "bytes_written": size,
+                "source_response_bytes": source_size,
                 "output_path": output_path.as_posix(),
                 "completed_at": utc_now(),
                 "date_from": date_from,
@@ -457,6 +483,7 @@ def run_seed(
         "failed": failed,
         "skipped": skipped,
         "bytes_written": bytes_written,
+        "source_response_bytes": source_response_bytes,
         "date_from": date_from,
         "date_to": date_to,
         "stop_reason": stop_reason,

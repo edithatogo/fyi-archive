@@ -204,6 +204,7 @@ def capture_offline_evidence(
             attachment_sidecar.append({
                 "content_type": original.get("content_type"),
                 "size": raw.stat().st_size,
+                "source_url": locator,
                 "warc_record_id": link["record_id"],
             })
         derived_bytes = (json.dumps(raw_request, sort_keys=True) + "\n").encode("utf-8")
@@ -214,7 +215,11 @@ def capture_offline_evidence(
         derived = destination / "request.json"
         derived.write_bytes(derived_bytes)
         (destination / "attachments.json").write_bytes(sidecar_bytes)
-        return {"derived_path": str(derived), "bytes_written": total_bytes}
+        return {
+            "derived_path": str(derived),
+            "bytes_written": total_bytes,
+            "source_response_bytes": sum(raw.stat().st_size for _, _, _, raw in resources),
+        }
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         shutil.rmtree(destination)
         raise CaptureError(
