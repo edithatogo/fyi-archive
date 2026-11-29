@@ -138,6 +138,37 @@ def test_requests_from_jsonl_preserves_slug_request_reference(tmp_path: Path) ->
     assert list(requests_from_jsonl(requests_path)) == [SeedRequest(slug, slug)]
 
 
+def test_canonical_seed_queue_rejects_synthetic_slug(tmp_path: Path) -> None:
+    path = tmp_path / "requests.jsonl"
+    path.write_text('{"request_id": 42}\n', encoding="utf-8")
+    assert next(requests_from_jsonl(path)) == SeedRequest(42, "request-42")
+    with pytest.raises(ValueError, match="must declare a canonical url_title"):
+        next(requests_from_jsonl(path, require_slug=True))
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--instance", "au-rtk"], "requires an NZ request queue and serial capture"),
+        (["--concurrency", "2"], "requires an NZ request queue and serial capture"),
+        (["--min-interval", "nan"], "must be finite and non-negative"),
+        (["--max-runtime-minutes", "0"], "must be finite and positive"),
+        (["--rust-cli", "relative-client"], "must be an absolute executable file"),
+    ],
+)
+def test_rust_seed_rejects_an_unsupported_configuration(
+    tmp_path: Path, options: list[str], message: str
+) -> None:
+    queue = tmp_path / "queue.jsonl"
+    executable = tmp_path / "rust-cli"
+    executable.touch(mode=0o700)
+    result = CliRunner().invoke(
+        app, ["seed", "run", "--requests-file", str(queue), "--rust-cli", str(executable), *options]
+    )
+    assert result.exit_code == 2
+    assert message in " ".join(result.output.split())
+
+
 def test_requests_from_jsonl_is_demand_driven(tmp_path: Path) -> None:
     requests_path = tmp_path / "requests.jsonl"
     requests_path.write_text(

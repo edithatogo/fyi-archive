@@ -120,7 +120,7 @@ def tail_text(value: str, limit: int = 4000) -> str:
     return value[-limit:]
 
 
-def requests_from_jsonl(path: Path) -> Iterator[SeedRequest]:
+def requests_from_jsonl(path: Path, *, require_slug: bool = False) -> Iterator[SeedRequest]:
     """Load request IDs and lightweight metadata from JSONL."""
     with path.open(encoding="utf-8") as handle:
         line_number = 0
@@ -136,9 +136,12 @@ def requests_from_jsonl(path: Path) -> Iterator[SeedRequest]:
             request_id = (
                 int(raw_request_id) if str(raw_request_id).isdigit() else str(raw_request_id)
             )
+            url_title = data.get("url_title")
+            if require_slug and (not isinstance(url_title, str) or not url_title.strip()):
+                raise ValueError(f"JSONL line {line_number} must declare a canonical url_title")
             yield SeedRequest(
                 request_id=request_id,
-                url_title=str(data.get("url_title") or f"request-{request_id}"),
+                url_title=str(url_title or f"request-{request_id}"),
                 title=str(data.get("title") or ""),
                 authority=str(data.get("authority") or ""),
             )
@@ -410,8 +413,22 @@ def run_seed(
                     time.sleep(remaining)
             try:
                 capture_caps = caps
-                if capture is not None and caps.max_bytes is not None:
-                    capture_caps = replace(caps, max_bytes=max(0, caps.max_bytes - bytes_written))
+                if capture is not None:
+                    remaining_minutes = (
+                        caps.max_runtime_minutes - (time.monotonic() - started_at) / 60
+                        if caps.max_runtime_minutes is not None
+                        else None
+                    )
+                    if remaining_minutes is not None and remaining_minutes <= 0:
+                        stop_reason = "max_runtime_minutes"
+                        break
+                    capture_caps = replace(
+                        caps,
+                        max_bytes=max(0, caps.max_bytes - bytes_written)
+                        if caps.max_bytes is not None
+                        else None,
+                        max_runtime_minutes=remaining_minutes,
+                    )
                 capture_summary = (capture or capture_with_retry)(
                     request,
                     data_dir,
@@ -479,6 +496,7 @@ def run_seed(
                 "dry_run": dry_run,
             },
         )
+        completed.add(request.request_id)
 
     return {
         "processed": processed,

@@ -16,6 +16,7 @@ from typing import Any
 
 import polars as pl
 import pytest
+from typer.testing import CliRunner
 from warcio.archiveiterator import ArchiveIterator
 
 from fyi_archive import offline_seed
@@ -25,7 +26,9 @@ from fyi_archive.archive_package import (
     build_archive_package,
     verify_package_store,
 )
-from fyi_archive.offline_seed import SourceEvidence, capture_offline_evidence
+from fyi_archive.cli import app
+from fyi_archive.manifest import load_request_directory_record
+from fyi_archive.offline_seed import SourceEvidence, capture_offline_evidence, request_attachments
 from fyi_archive.process_projection import build_process_projection, verify_process_projection
 from fyi_archive.seed import CaptureError, SeedCaps, SeedRequest, load_ledger, run_seed
 
@@ -76,6 +79,204 @@ def _read_rows(path: Path) -> list[dict[str, Any]]:
 def _write_rows(path: Path, rows: list[dict[str, Any]]) -> Path:
     path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     return path
+
+
+@pytest.mark.parametrize("max_bytes", [4, 100_000])
+def test_seed_cli_passes_remaining_bounds_to_rust(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source_evidence: tuple[SourceEvidence, ...],
+    max_bytes: int,
+) -> None:
+    executable = tmp_path / "selected-cli"
+    executable.touch(mode=0o700)
+    recorded: list[tuple[str, int, str]] = []
+    verification_count = 0
+
+    def run_source_cli(
+        argv: list[str], *, timeout: float, **_options: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        nonlocal verification_count
+        assert argv[0] == str(executable)
+        assert 0 < timeout < 30
+        if argv[1] == "verify-acquisition-receipt":
+            verification_count += 1
+            return subprocess.CompletedProcess(argv, 0)
+
+        assert argv[1] == "fetch-source-resource"
+        item = source_evidence[len(recorded)]
+        limit = int(argv[argv.index("--max-response-bytes") + 1])
+        database = argv[argv.index("--shared-rate-limit-db") + 1]
+        assert argv[argv.index("--kind") + 1] == item.kind
+        recorded.append((item.kind, limit, database))
+        if item.raw.stat().st_size > limit:
+            raise subprocess.CalledProcessError(1, argv)
+        for option, file in (
+            ("--raw-file", item.raw),
+            ("--result-file", item.result),
+            ("--receipt", item.receipt),
+            ("--wacz", item.wacz),
+            ("--archive-link", item.link),
+        ):
+            shutil.copyfile(file, argv[argv.index(option) + 1])
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(subprocess, "run", run_source_cli)
+    queue = _write_rows(
+        tmp_path / "queue.jsonl",
+        [{"request_id": REQUEST.request_id, "url_title": REQUEST.url_title}],
+    )
+    ledger = tmp_path / "ledger.jsonl"
+    derived = tmp_path / "derived"
+    result = CliRunner().invoke(
+        app,
+        [
+            "seed",
+            "run",
+            "--requests-file",
+            str(queue),
+            "--ledger-path",
+            str(ledger),
+            "--data-dir",
+            str(tmp_path / "data"),
+            "--derived-dir",
+            str(derived),
+            "--rust-cli",
+            str(executable),
+            "--base-url",
+            "https://source.invalid",
+            "--max-bytes",
+            str(max_bytes),
+            "--max-runtime-minutes",
+            "0.5",
+            "--continue-on-error",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    limits = [limit for _, limit, _ in recorded]
+    assert limits[0] == max_bytes
+    if max_bytes == 4:
+        assert limits == [4]
+        assert verification_count == 0
+        assert not derived.exists()
+        assert _read_rows(ledger)[0]["status"] == "failed"
+    else:
+        assert verification_count == 3
+        assert max_bytes > limits[1] > limits[2] > 0
+        assert {db for _, _, db in recorded} == {str(tmp_path / "data/_state/fyi-cli.db")}
+        assert load_ledger(ledger) == {REQUEST.request_id}
+
+
+@pytest.mark.parametrize(
+    ("payload", "page"),
+    [
+        ({"attachments": [{"url": "https://other.invalid/attachments/document.txt"}]}, b""),
+        ({"incoming_messages": [{"attachments": [{"url": "/attachments/document.txt"}]}]}, b""),
+        ({}, b'<a href="/request/different/response/1/attach/1/document.txt">File</a>'),
+    ],
+)
+def test_rust_seed_rejects_unaccounted_attachment_inventory(
+    payload: dict[str, Any], page: bytes
+) -> None:
+    with pytest.raises(ValueError, match="attachment"):
+        request_attachments(payload, page, "https://source.invalid/request/fictional_seed_case")
+
+
+def test_rust_seed_deduplicates_direct_links_and_ignores_html_conversions() -> None:
+    page_url = "https://source.invalid/request/fictional_seed_case"
+    file_path = "/request/fictional_seed_case/response/1/attach/1/document.txt"
+    page = (
+        f'<a href="{file_path}">File</a><a href="{file_path}">Duplicate</a>'
+        '<a href="/request/fictional_seed_case/response/1/attach/html/1/document.txt">HTML</a>'
+    ).encode()
+    payload = {"attachments": [{"url": file_path, "content_type": "text/plain"}]}
+    assert request_attachments(payload, page, page_url) == {
+        f"https://source.invalid{file_path}": "text/plain"
+    }
+
+
+def test_seed_cli_captures_with_rust_and_resumes_without_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = os.environ.get("FYI_OFFLINE_SEED_SOURCE_CLI")
+    if not source:
+        pytest.skip("requires the Rust source fixture binary from the offline handoff workflow")
+    assert Path(source).is_absolute()
+    assert os.access(source, os.X_OK)
+
+    def reject_legacy_capture(*_args: object) -> None:
+        pytest.fail("Rust seed reached the legacy capture")
+
+    monkeypatch.setattr("fyi_archive.seed.capture_with_fyi_cli", reject_legacy_capture)
+    queue = _write_rows(
+        tmp_path / "queue.jsonl", [{"request_id": 123, "url_title": "example_request"}]
+    )
+    ledger = tmp_path / "ledger.jsonl"
+    derived = tmp_path / "derived"
+    args = [
+        "seed",
+        "run",
+        "--requests-file",
+        str(queue),
+        "--ledger-path",
+        str(ledger),
+        "--data-dir",
+        str(tmp_path / "data"),
+        "--derived-dir",
+        str(derived),
+        "--rust-cli",
+        source,
+        "--base-url",
+        "https://source.invalid",
+        "--min-interval",
+        "0",
+    ]
+    runner = CliRunner()
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+
+    case = derived / "123"
+    manifest_record = load_request_directory_record(case / "request.json")
+    assert manifest_record["request_id"] == 123
+    assert manifest_record["html_captured"] is True
+    assert len(manifest_record["attachments"]) == 1
+    assert "source_url" not in manifest_record["attachments"][0]
+    assert len(manifest_record["warc_record_ids"]) == 3
+    assert (case / "page.html").read_bytes() == (case / "evidence/1-raw.raw").read_bytes()
+    assert len(list((case / "evidence").iterdir())) == 15
+    for index in range(3):
+        evidence = case / "evidence"
+        link = json.loads((evidence / f"{index}-link.json").read_bytes())
+        receipt = json.loads((evidence / f"{index}-receipt.json").read_bytes())
+        with zipfile.ZipFile(evidence / f"{index}-wacz.wacz") as wacz:
+            records = ArchiveIterator(io.BytesIO(wacz.read("archive/data.warc.gz")))
+            record = next(records)
+            assert record.rec_headers.get_header("WARC-Record-ID") == link["record_id"]
+            assert (
+                record.rec_headers.get_header("WARC-Target-URI") == receipt["responses"][0]["url"]
+            )
+            assert record.content_stream().read() == (evidence / f"{index}-raw.raw").read_bytes()
+            assert next(records, None) is None
+    (row,) = _read_rows(ledger)
+    assert row["status"] == "completed"
+    assert row["source_response_bytes"] == sum(
+        path.stat().st_size for path in (case / "evidence").glob("*-raw.raw")
+    )
+    assert row["bytes_written"] == sum(
+        path.stat().st_size for path in case.rglob("*") if path.is_file()
+    )
+    before = ledger.read_bytes()
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["skipped"] == 1
+    assert ledger.read_bytes() == before
+
+    _write_rows(queue, [{"request_id": 124, "url_title": "unknown_fictional_request"}])
+    result = runner.invoke(app, [*args, "--continue-on-error"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["failed"] == 1
+    assert load_ledger(ledger) == {123}
+    assert not (derived / "124").exists()
 
 
 def _export(
