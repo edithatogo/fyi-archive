@@ -155,7 +155,7 @@ def valid_complete_checkpoint(  # noqa: PLR0911
     records = checkpoint.get("records")
     try:
         validated = validate_response_rows(query, [HEADER, *(records or [])])
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
     request = urlsplit(str(checkpoint.get("request_url") or ""))
     digest = checkpoint.get("response_sha256")
@@ -171,7 +171,7 @@ def valid_complete_checkpoint(  # noqa: PLR0911
     body = body_path.read_bytes()
     try:
         body_records = validate_response_rows(query, json.loads(body))
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+    except UnicodeDecodeError, json.JSONDecodeError, ValueError:
         return False
     expected_query = {**CDX_QUERY_FIELDS, "url": [query["exact_url"]]}
     return (
@@ -394,7 +394,7 @@ def run(
         if checkpoint.is_file() and not checkpoint.is_symlink():
             try:
                 existing = json.loads(checkpoint.read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            except OSError, UnicodeDecodeError, json.JSONDecodeError:
                 existing = None
             if isinstance(existing, dict) and valid_complete_checkpoint(
                 query,

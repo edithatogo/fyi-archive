@@ -78,7 +78,9 @@ def _write_rows(path: Path, rows: list[dict[str, Any]]) -> Path:
     return path
 
 
-def _export(cli: Path, derived: Path, output: Path, attachments: Path, checkpoint: Path) -> None:
+def _export(
+    cli: Path, derived: Path, output: Path, attachments: Path, checkpoint: Path, *options: str
+) -> None:
     subprocess.run(  # noqa: S603 - explicitly selected Rust CLI and fixed offline arguments
         [
             str(cli),
@@ -93,6 +95,7 @@ def _export(cli: Path, derived: Path, output: Path, attachments: Path, checkpoin
             str(checkpoint),
             "--captured-at",
             CAPTURED_AT,
+            *options,
         ],
         check=True,
         timeout=30,
@@ -149,6 +152,12 @@ def test_seed_package_and_checkpoint_rollback(
     ledger_before = ledger.read_bytes()
 
     case = offline / "701" / "request.json"
+    assert summary["bytes_written"] == sum(
+        path.stat().st_size for path in case.parent.rglob("*") if path.is_file()
+    )
+    assert summary["source_response_bytes"] == sum(
+        item.raw.stat().st_size for item in source_evidence
+    )
     original_case = case.read_bytes()
     with pytest.raises(FileExistsError):
         capture(REQUEST, data, tmp_path / "dist", SeedCaps(), ())
@@ -272,6 +281,61 @@ def test_seed_package_and_checkpoint_rollback(
     assert checkpoint.read_bytes() == checkpoint_before
     assert (package / "archive-package.json").read_bytes() == manifest_before
     assert verify_package_store(store)["verified"]
+
+
+def test_seed_migrates_case_701_without_editing_verified_sidecar(
+    tmp_path: Path, rust_cli: Path, source_evidence: tuple[SourceEvidence, ...]
+) -> None:
+    fixture_path = os.environ.get("FYI_OFFLINE_SEED_LEGACY_FIXTURE")
+    if fixture_path is None:
+        pytest.skip("requires the case 701 legacy fixture from the pinned Rust source")
+    fixture = json.loads(Path(fixture_path).read_bytes())
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps(fixture["checkpoint"]), encoding="utf-8")
+    history = _write_rows(tmp_path / "legacy.ndjson", fixture["events"])
+    originals = legacy.read_bytes(), history.read_bytes()
+
+    data = tmp_path / "data"
+    capture_offline_evidence(
+        REQUEST,
+        data,
+        tmp_path / "dist",
+        SeedCaps(),
+        (),
+        evidence=source_evidence,
+        verifier=rust_cli,
+    )
+    derived = data / "offline-seed"
+    events = tmp_path / "migration.ndjson"
+    attachments = tmp_path / "attachments.ndjson"
+    checkpoint = tmp_path / "rust.json"
+    _export(
+        rust_cli,
+        derived,
+        events,
+        attachments,
+        checkpoint,
+        "--legacy-checkpoint",
+        str(legacy),
+        "--legacy-events",
+        str(history),
+    )
+    assert events.read_bytes() == b""
+    assert (legacy.read_bytes(), history.read_bytes()) == originals
+    (attachment,) = _read_rows(attachments)
+    assert attachment["attachment_id"] == fixture["attachment"]["attachment_id"]
+    assert attachment["locator"] is None
+    assert (
+        attachment["warc_record_id"]
+        == json.loads(source_evidence[2].link.read_bytes())["record_id"]
+    )
+    rows = json.loads(checkpoint.read_bytes())["event_digests"]
+    assert {event_id: row["revision"] for event_id, row in rows.items()} == {
+        event["event_id"]: event["revision"] for event in fixture["events"]
+    }
+    _export(rust_cli, derived, events, attachments, checkpoint)
+    assert events.read_bytes() == b""
+    assert _read_rows(attachments) == [attachment]
 
 
 def _corrupt(path: Path) -> None:
@@ -458,14 +522,67 @@ def test_seed_requires_result_metadata_even_when_digests_match(
     assert not (data / "offline-seed" / "701").exists()
 
 
-def test_seed_rejects_invalid_capture_byte_count(tmp_path: Path) -> None:
+def test_seed_counts_retained_files_and_response_bytes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source_evidence: tuple[SourceEvidence, ...],
+) -> None:
+    def verified(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(command, returncode=0)
+
+    # This test covers Python accounting. The dedicated handoff runs the real verifier.
+    monkeypatch.setattr(offline_seed.subprocess, "run", verified)
+    data_dir = tmp_path / "data"
+    ledger = tmp_path / "ledger.jsonl"
+    capture = partial(
+        capture_offline_evidence,
+        evidence=source_evidence,
+        verifier=tmp_path / "stub-verifier",
+    )
+    summary = run_seed(
+        requests=[REQUEST],
+        ledger_path=ledger,
+        data_dir=data_dir,
+        derived_dir=data_dir / "derived",
+        caps=SeedCaps(),
+        dry_run=False,
+        capture=capture,
+    )
+    (row,) = _read_rows(ledger)
+    retained = data_dir / "offline-seed" / "701"
+    for reported in (summary, row):
+        assert reported["bytes_written"] == sum(
+            path.stat().st_size for path in retained.rglob("*") if path.is_file()
+        )
+        assert reported["source_response_bytes"] == sum(
+            evidence.raw.stat().st_size for evidence in source_evidence
+        )
+
+
+@pytest.mark.parametrize(
+    ("counts", "error"),
+    [
+        ({"bytes_written": -1}, "non-negative byte count"),
+        (
+            {"bytes_written": 0, "source_response_bytes": True},
+            "source response bytes must be a non-negative integer",
+        ),
+        (
+            {"bytes_written": 0, "source_response_bytes": -1},
+            "source response bytes must be a non-negative integer",
+        ),
+    ],
+)
+def test_seed_rejects_invalid_capture_byte_count(
+    tmp_path: Path, counts: dict[str, int], error: str
+) -> None:
     derived = _write_rows(tmp_path / "derived.jsonl", [{"request_id": 701}])
     ledger = tmp_path / "ledger.jsonl"
 
     def invalid_capture(*_args: object) -> dict[str, Any]:
-        return {"derived_path": str(derived), "bytes_written": -1}
+        return {"derived_path": str(derived), **counts}
 
-    with pytest.raises(ValueError, match="non-negative byte count"):
+    with pytest.raises(ValueError, match=error):
         run_seed(
             requests=[REQUEST],
             ledger_path=ledger,
@@ -476,3 +593,45 @@ def test_seed_rejects_invalid_capture_byte_count(tmp_path: Path) -> None:
             capture=invalid_capture,
         )
     assert load_ledger(ledger) == set()
+
+
+def test_legacy_seed_counts_retained_files_and_response_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir = tmp_path / "data"
+    dist_dir = tmp_path / "dist"
+    derived = data_dir / "raw" / "701"
+    derived.mkdir(parents=True)
+    dist_dir.mkdir()
+    (derived / "request.json").write_bytes(b"{}")
+    warc = data_dir / "capture.warc.gz"
+    warc.write_bytes(b"warc")
+    wacz = dist_dir / "capture.wacz"
+    wacz.write_bytes(b"wacz")
+    blob = data_dir / "attachment.txt"
+    blob.write_bytes(b"blob")
+
+    def legacy_capture(*_args: object) -> dict[str, Any]:
+        return {
+            "derived_path": str(derived),
+            "warc_path": str(warc),
+            "wacz_path": str(wacz),
+            "resources": [{"path": str(blob)}, {"path": str(blob)}, {"path": None}],
+            "bytes_written": 23,
+        }
+
+    monkeypatch.setattr("fyi_archive.seed.capture_with_fyi_cli", legacy_capture)
+    ledger = tmp_path / "ledger.jsonl"
+    summary = run_seed(
+        requests=[REQUEST],
+        ledger_path=ledger,
+        data_dir=data_dir,
+        derived_dir=derived.parent,
+        dist_dir=dist_dir,
+        caps=SeedCaps(),
+        dry_run=False,
+    )
+    (row,) = _read_rows(ledger)
+    for reported in (summary, row):
+        assert reported["bytes_written"] == 14
+        assert reported["source_response_bytes"] == 23
