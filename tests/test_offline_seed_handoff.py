@@ -522,14 +522,67 @@ def test_seed_requires_result_metadata_even_when_digests_match(
     assert not (data / "offline-seed" / "701").exists()
 
 
-def test_seed_rejects_invalid_capture_byte_count(tmp_path: Path) -> None:
+def test_seed_counts_retained_files_and_response_bytes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    source_evidence: tuple[SourceEvidence, ...],
+) -> None:
+    def verified(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(command, returncode=0)
+
+    # This test covers Python accounting. The dedicated handoff runs the real verifier.
+    monkeypatch.setattr(offline_seed.subprocess, "run", verified)
+    data_dir = tmp_path / "data"
+    ledger = tmp_path / "ledger.jsonl"
+    capture = partial(
+        capture_offline_evidence,
+        evidence=source_evidence,
+        verifier=tmp_path / "stub-verifier",
+    )
+    summary = run_seed(
+        requests=[REQUEST],
+        ledger_path=ledger,
+        data_dir=data_dir,
+        derived_dir=data_dir / "derived",
+        caps=SeedCaps(),
+        dry_run=False,
+        capture=capture,
+    )
+    (row,) = _read_rows(ledger)
+    retained = data_dir / "offline-seed" / "701"
+    for reported in (summary, row):
+        assert reported["bytes_written"] == sum(
+            path.stat().st_size for path in retained.rglob("*") if path.is_file()
+        )
+        assert reported["source_response_bytes"] == sum(
+            evidence.raw.stat().st_size for evidence in source_evidence
+        )
+
+
+@pytest.mark.parametrize(
+    ("counts", "error"),
+    [
+        ({"bytes_written": -1}, "non-negative byte count"),
+        (
+            {"bytes_written": 0, "source_response_bytes": True},
+            "source response bytes must be a non-negative integer",
+        ),
+        (
+            {"bytes_written": 0, "source_response_bytes": -1},
+            "source response bytes must be a non-negative integer",
+        ),
+    ],
+)
+def test_seed_rejects_invalid_capture_byte_count(
+    tmp_path: Path, counts: dict[str, int], error: str
+) -> None:
     derived = _write_rows(tmp_path / "derived.jsonl", [{"request_id": 701}])
     ledger = tmp_path / "ledger.jsonl"
 
     def invalid_capture(*_args: object) -> dict[str, Any]:
-        return {"derived_path": str(derived), "bytes_written": -1}
+        return {"derived_path": str(derived), **counts}
 
-    with pytest.raises(ValueError, match="non-negative byte count"):
+    with pytest.raises(ValueError, match=error):
         run_seed(
             requests=[REQUEST],
             ledger_path=ledger,
