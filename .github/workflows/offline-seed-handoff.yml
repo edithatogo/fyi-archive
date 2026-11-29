@@ -17,7 +17,7 @@ jobs:
       contents: read
       id-token: write # Existing Codecov integration uses OIDC.
     env:
-      FYI_CLI_REVISION: 0f8bd7f753ff79b7f3ec5da9c010381c8135d2fa
+      FYI_CLI_REVISION: 435818afb82f458cde1e21f3ab8110859fdb7754
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
