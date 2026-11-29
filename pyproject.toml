@@ -7,7 +7,7 @@ name = "fyi_archive"
 version = "0.20.2"
 description = "Orchestration scaffold for gentle, read-only archival of configurable public information services."
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.15.2,<3.16"
 license = { text = "MIT" }
 authors = [
   { name = "Dylan Mordaunt", email = "edithatogo@users.noreply.github.com" },
@@ -29,8 +29,7 @@ classifiers = [
   "Intended Audience :: Science/Research",
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Internet :: WWW/HTTP",
   "Topic :: Scientific/Engineering :: Information Analysis",
   "Typing :: Typed",
@@ -121,7 +120,7 @@ fyi-cli = { git = "https://github.com/edithatogo/fyi-cli", rev = "bc789a845e8b4e
 # --------------------------------------------------------------------------- #
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py315"
 extend-exclude = [".pixi", ".venv", "dist", "data"]
 
 [tool.ruff.lint]
@@ -264,7 +263,7 @@ line-ending = "lf"
 # ty (Astral type checker) — the family's direction, replacing mypy/pyright
 # --------------------------------------------------------------------------- #
 [tool.ty.environment]
-python-version = "3.12"
+python-version = "3.15"
 
 [tool.ty.rules]
 all = "error"

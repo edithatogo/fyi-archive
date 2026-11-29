@@ -51,7 +51,7 @@ jobs:
         timeout-minutes: 5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
       - name: Install dependencies
         run: timeout --signal=TERM --kill-after=15s 300s uv sync --extra dev --frozen
       - name: Validate complete-inventory settings

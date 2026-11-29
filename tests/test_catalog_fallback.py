@@ -140,7 +140,9 @@ def test_catalog_archive_wraps_lzma_decompression_errors(monkeypatch) -> None:
 
 
 def test_catalog_archive_wraps_zstandard_decompression_errors(monkeypatch) -> None:
-    zstd = pytest.importorskip("compression.zstd", reason="requires standard-library Zstandard ZIP support")
+    zstd = pytest.importorskip(
+        "compression.zstd", reason="requires standard-library Zstandard ZIP support"
+    )
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as bundle:
         bundle.writestr("discovered_bodies.json", "{}")

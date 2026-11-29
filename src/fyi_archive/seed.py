@@ -344,7 +344,9 @@ def _retained_legacy_bytes(derived: Path, capture: dict[str, Any]) -> int:
     for key in ("warc_path", "wacz_path"):
         if capture.get(key):
             paths.add(Path(capture[key]))
-    paths.update(Path(record["path"]) for record in capture.get("resources", []) if record.get("path"))
+    paths.update(
+        Path(record["path"]) for record in capture.get("resources", []) if record.get("path")
+    )
     regular = {path.resolve() for path in paths if not path.is_symlink() and path.is_file()}
     return sum(path.stat().st_size for path in regular)
 

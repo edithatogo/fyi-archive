@@ -155,7 +155,9 @@ def test_seed_package_and_checkpoint_rollback(
     assert summary["bytes_written"] == sum(
         path.stat().st_size for path in case.parent.rglob("*") if path.is_file()
     )
-    assert summary["source_response_bytes"] == sum(item.raw.stat().st_size for item in source_evidence)
+    assert summary["source_response_bytes"] == sum(
+        item.raw.stat().st_size for item in source_evidence
+    )
     original_case = case.read_bytes()
     with pytest.raises(FileExistsError):
         capture(REQUEST, data, tmp_path / "dist", SeedCaps(), ())
@@ -295,22 +297,38 @@ def test_seed_migrates_case_701_without_editing_verified_sidecar(
 
     data = tmp_path / "data"
     capture_offline_evidence(
-        REQUEST, data, tmp_path / "dist", SeedCaps(), (), evidence=source_evidence, verifier=rust_cli
+        REQUEST,
+        data,
+        tmp_path / "dist",
+        SeedCaps(),
+        (),
+        evidence=source_evidence,
+        verifier=rust_cli,
     )
     derived = data / "offline-seed"
     events = tmp_path / "migration.ndjson"
     attachments = tmp_path / "attachments.ndjson"
     checkpoint = tmp_path / "rust.json"
     _export(
-        rust_cli, derived, events, attachments, checkpoint,
-        "--legacy-checkpoint", str(legacy), "--legacy-events", str(history),
+        rust_cli,
+        derived,
+        events,
+        attachments,
+        checkpoint,
+        "--legacy-checkpoint",
+        str(legacy),
+        "--legacy-events",
+        str(history),
     )
     assert events.read_bytes() == b""
     assert (legacy.read_bytes(), history.read_bytes()) == originals
-    attachment, = _read_rows(attachments)
+    (attachment,) = _read_rows(attachments)
     assert attachment["attachment_id"] == fixture["attachment"]["attachment_id"]
     assert attachment["locator"] is None
-    assert attachment["warc_record_id"] == json.loads(source_evidence[2].link.read_bytes())["record_id"]
+    assert (
+        attachment["warc_record_id"]
+        == json.loads(source_evidence[2].link.read_bytes())["record_id"]
+    )
     rows = json.loads(checkpoint.read_bytes())["event_digests"]
     assert {event_id: row["revision"] for event_id, row in rows.items()} == {
         event["event_id"]: event["revision"] for event in fixture["events"]
@@ -560,7 +578,7 @@ def test_legacy_seed_counts_retained_files_and_response_bytes(
         caps=SeedCaps(),
         dry_run=False,
     )
-    row, = _read_rows(ledger)
+    (row,) = _read_rows(ledger)
     for reported in (summary, row):
         assert reported["bytes_written"] == 14
         assert reported["source_response_bytes"] == 23
