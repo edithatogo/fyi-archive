@@ -715,7 +715,7 @@ jobs:
             versions/**/*.json
 
       - name: Attest publish evidence
-        uses: actions/attest-build-provenance@78e6cbd37d0ac1a40113c04f2037dacf1ea3f12e # v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
             dist/sbom.cdx.json
