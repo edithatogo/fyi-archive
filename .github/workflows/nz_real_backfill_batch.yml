@@ -113,7 +113,7 @@ jobs:
             --run-id "$RUN_ID"
           gh issue edit "$issue_number" --repo "$REPO" --body-file .tmp/nz-state-body.reserved.json
       - name: Download complete source evidence
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: nz-historical-source-index-${{ inputs.source_run_id }}
           path: .tmp/source
