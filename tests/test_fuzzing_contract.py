@@ -13,7 +13,7 @@ def test_fuzz_workflow_is_bounded_pinned_and_least_privilege() -> None:
     workflow = WORKFLOW.read_text(encoding="utf-8")
     assert "permissions:\n  contents: read" in workflow
     assert workflow.count("persist-credentials: false") == 3
-    assert workflow.count("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10") == 3
+    assert workflow.count("actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803") == 3
     assert workflow.count("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02") == 2
     assert "timeout-minutes: 6" in workflow
     assert "timeout-minutes: 50" in workflow
