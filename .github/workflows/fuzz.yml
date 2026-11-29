@@ -32,7 +32,7 @@ jobs:
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
       - run: uv sync --extra dev --frozen
       - name: Hypothesis property smoke
         run: uv run pytest -q tests/test_hypothesis.py
@@ -48,11 +48,13 @@ jobs:
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
       - run: uv sync --frozen
+      - name: Install the pinned Atheris candidate
+        run: uv pip install --python .venv/bin/python --requirement fuzz/requirements.txt
       - name: Run bounded coverage-guided smoke
         run: >-
-          uv run --with atheris==3.1.0 python scripts/run_fuzzers.py
+          .venv/bin/python scripts/run_fuzzers.py
           --seconds-per-target 20 --rss-limit-mb 512
       - name: Retain failure corpus
         if: failure() || cancelled()
@@ -76,13 +78,15 @@ jobs:
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
       - run: uv sync --frozen
+      - name: Install the pinned Atheris candidate
+        run: uv pip install --python .venv/bin/python --requirement fuzz/requirements.txt
       - name: Run longer coverage-guided campaign
         env:
           REQUESTED_SECONDS: ${{ inputs.seconds_per_target || '300' }}
         run: >-
-          uv run --with atheris==3.1.0 python scripts/run_fuzzers.py
+          .venv/bin/python scripts/run_fuzzers.py
           --seconds-per-target "$REQUESTED_SECONDS"
       - name: Retain failure corpus
         if: failure() || cancelled()

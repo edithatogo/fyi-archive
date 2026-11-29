@@ -28,7 +28,14 @@ def test_both_fuzzing_layers_are_required_in_pull_requests() -> None:
     workflow = WORKFLOW.read_text(encoding="utf-8")
     assert "Hypothesis property smoke" in workflow
     assert "Run bounded coverage-guided smoke" in workflow
-    assert workflow.count("uv run --with atheris==3.1.0") == 2
+    assert workflow.count('python-version-file: ".python-version"') == 3
+    assert workflow.count("--requirement fuzz/requirements.txt") == 2
+    assert workflow.count(".venv/bin/python scripts/run_fuzzers.py") == 2
+    requirement = (ROOT / "fuzz" / "requirements.txt").read_text(encoding="utf-8")
+    assert (
+        "atheris @ git+https://github.com/google/atheris.git@d82f7720122e2a07618e337e364426327e506f3f"
+        in requirement
+    )
 
 
 def test_runner_declares_all_high_risk_targets_and_caps() -> None:
@@ -47,6 +54,10 @@ def test_runner_declares_all_high_risk_targets_and_caps() -> None:
     assert "timeout=args.seconds_per_target + 30" in source
     assert 'environment["PYTHONPATH"]' in source
     assert "str(ROOT)" in source
+    for test in ("version_dependent_test.py", "instrument_bytecode_test.py", "fuzz_test.py"):
+        assert test in source
+    for test in ("testBytesComparison", "testStringComparison", "testUtf8Comparison"):
+        assert test in source
 
 
 def test_harnesses_instrument_production_modules() -> None:
