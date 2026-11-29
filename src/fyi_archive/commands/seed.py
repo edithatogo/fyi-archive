@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import math
+import os
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from fyi_archive.instances import DEFAULT_INSTANCE_ID, resolve_instance
+from fyi_archive.rust_seed import capture_rust_request
 from fyi_archive.seed import (
     SeedCaps,
     SeedRequest,
@@ -83,6 +87,10 @@ def run(
             envvar="FYI_ARCHIVE_CONCURRENCY",
         ),
     ] = 1,
+    rust_cli: Annotated[
+        Path | None,
+        typer.Option(help="Absolute path to the Rust fyi-cli for an NZ shadow capture."),
+    ] = None,
 ) -> None:
     """Run historical seed orchestration."""
     if concurrency < 1:
@@ -94,7 +102,7 @@ def run(
     if request_ref is not None:
         requests = [SeedRequest(request_id=request_ref, url_title=request_ref)]
     elif requests_file is not None:
-        requests = requests_from_jsonl(requests_file)
+        requests = requests_from_jsonl(requests_file, require_slug=rust_cli is not None)
     elif allow_undiscovered and id_from is not None and id_to is not None:
         requests = requests_from_id_range(id_from, id_to)
     elif dry_run:
@@ -115,6 +123,27 @@ def run(
         "--base-url",
         archive_instance.capture_base_url(),
     ]
+    capture = None
+    if rust_cli is not None:
+        if archive_instance.id != "nz-fyi" or dry_run or requests_file is None or concurrency != 1:
+            raise typer.BadParameter("--rust-cli requires an NZ request queue and serial capture")
+        if not rust_cli.is_absolute() or not rust_cli.is_file() or not os.access(rust_cli, os.X_OK):
+            raise typer.BadParameter("--rust-cli must be an absolute executable file")
+        if not math.isfinite(min_interval) or min_interval < 0:
+            raise typer.BadParameter("--min-interval must be finite and non-negative")
+        if max_runtime_minutes is not None and (
+            not math.isfinite(max_runtime_minutes) or max_runtime_minutes <= 0
+        ):
+            raise typer.BadParameter("--max-runtime-minutes must be finite and positive")
+        capture = partial(
+            capture_rust_request,
+            cli=rust_cli,
+            base_url=archive_instance.capture_base_url(),
+            derived_root=derived_dir,
+            rate_limit_name=archive_instance.rate_limit_name,
+            minimum_interval=min_interval,
+        )
+        fyi_cli_args = []
 
     summary = run_seed(
         requests=requests,
@@ -132,8 +161,9 @@ def run(
         date_from=date_from,
         date_to=date_to,
         fyi_cli_args=fyi_cli_args,
-        min_interval_seconds=min_interval,
+        min_interval_seconds=min_interval if capture is None else 0.0,
         continue_on_error=continue_on_error,
+        capture=capture,
     )
     summary["instance_id"] = archive_instance.id
     summary["base_url"] = archive_instance.capture_base_url()

@@ -79,11 +79,19 @@ def load_request_directory_record(request_json_path: Path) -> dict[str, Any]:
         if attachments_path.exists()
         else []
     )
-    resources = []
-    if snapshot_meta_path.exists():
-        resources = (
-            json.loads(snapshot_meta_path.read_text(encoding="utf-8")).get("resources") or []
-        )
+    snapshot = (
+        json.loads(snapshot_meta_path.read_text(encoding="utf-8"))
+        if snapshot_meta_path.exists()
+        else {}
+    )
+    if snapshot.get("source_evidence") is True:
+        if not isinstance(attachments, list) or not all(
+            isinstance(attachment, dict) for attachment in attachments
+        ):
+            raise ValueError("source evidence attachments must be a list of objects")
+        for attachment in attachments:
+            attachment.pop("source_url", None)
+    resources = snapshot.get("resources") or []
     data["html_captured"] = (request_dir / "page.html").exists()
     data["attachments"] = attachments
     data["warc_record_ids"] = [

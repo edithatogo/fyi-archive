@@ -6,10 +6,16 @@ import json
 from pathlib import Path
 
 import polars as pl
+import pytest
 from typer.testing import CliRunner
 
 from fyi_archive.cli import app
-from fyi_archive.manifest import assemble_manifest, merge_manifests, validate_manifest
+from fyi_archive.manifest import (
+    assemble_manifest,
+    load_request_directory_record,
+    merge_manifests,
+    validate_manifest,
+)
 
 
 def write_record(path: Path, request_id: int, authority: str = "Ministry") -> None:
@@ -25,6 +31,20 @@ def write_record(path: Path, request_id: int, authority: str = "Ministry") -> No
         ),
         encoding="utf-8",
     )
+
+
+@pytest.mark.parametrize(
+    "attachment_json", ['{"source_url":"https://source.invalid/one"}', '["text"]']
+)
+def test_source_evidence_manifest_rejects_malformed_attachments(
+    tmp_path: Path, attachment_json: str
+) -> None:
+    request = tmp_path / "request.json"
+    write_record(request, 42)
+    (tmp_path / "snapshot_meta.json").write_text('{"source_evidence":true}', encoding="utf-8")
+    (tmp_path / "attachments.json").write_text(attachment_json, encoding="utf-8")
+    with pytest.raises(ValueError, match="source evidence attachments must be a list of objects"):
+        load_request_directory_record(request)
 
 
 def test_assemble_manifest_writes_json_parquet_and_authorities(tmp_path: Path) -> None:
