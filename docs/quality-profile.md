@@ -17,3 +17,12 @@ appear in explicitly isolated adapters or experiments.
 
 Freshness reports inspect the committed lockfile and may open upgrade issues;
 they never rewrite production dependencies without review.
+
+## Offline security
+
+The offline security workflow starts on same-repository pull requests into
+`main`, pushes to `main`, and manual dispatches. Run the pinned scanner in Apple
+Container against the exact source and base with networking disabled and with
+read-only source and policy mounts. The GitHub job uses a single-use runner
+labelled for its run and attempt to verify the scan receipt. The verification
+job queues until its runner is available.
