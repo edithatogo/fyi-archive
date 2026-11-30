@@ -82,6 +82,13 @@ qualify a production queue.
    last verified page. A continuation that makes no progress calls for
    diagnosing the recorded failure before trying again.
 
+[The authorized continuation](https://github.com/edithatogo/fyi-archive/actions/runs/46390762210)
+timed out on each of its three export attempts. The retained artifact
+`15364217295` verified at 109 pages and 109,000 observations. Its original
+89 pages match the previous artifact byte for byte. The new checkpoint has
+a resume key, and the queue builder rejected the incomplete snapshot.
+Use run `46390762210` as the next resume input when authorized.
+
 ### Verify one hosted shadow case and one Wayback replay
 
 1. Choose one small public NZ request from the verified queue with a single
