@@ -67,11 +67,11 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.15.2"
-      - name: Install the hash-locked test environment
+      - name: Install the frozen archive test environment
         run: |
           uv venv --python 3.15.2 .venv
+          uv sync --extra dev --frozen
           .venv/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 2)'
-          uv pip sync --require-hashes --python .venv/bin/python .github/offline-seed-requirements.lock
       - name: Verify, seed, export, package and roll back the fictional case
         run: |
           cli="$RUNNER_TEMP/fyi-archive-rust-cli/fyi-cli"

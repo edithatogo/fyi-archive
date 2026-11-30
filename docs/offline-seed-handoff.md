@@ -62,11 +62,12 @@ the existing in-process Rust source fixture.
 ## Reproduce the offline workflow
 
 Select a verified Rust binary, build its matching source fixture and use the
-isolated Python 3.15.2 environment to run the same test locally.
+archive's frozen Python 3.15.2 environment to run the same test locally.
+`uv.lock` pins the reference Python client used for the legacy comparison.
 
 ```sh
 uv venv --python 3.15.2 .venv
-uv pip sync --require-hashes --python .venv/bin/python .github/offline-seed-requirements.lock
+uv sync --extra dev --frozen
 FYI_OFFLINE_SEED_CLI=/absolute/path/to/rust/target/debug/fyi-cli \
 FYI_OFFLINE_SEED_SOURCE_CLI=/absolute/path/to/rust/target/debug/examples/source-resource-fixture \
 FYI_OFFLINE_SEED_LEGACY_FIXTURE=/absolute/path/to/rust/conformance/archive/legacy-process-checkpoint-701.json \
