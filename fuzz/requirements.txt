@@ -1,0 +1,2 @@
+# Immutable source candidate for Python 3.15 from google/atheris#115.
+atheris @ git+https://github.com/google/atheris.git@d82f7720122e2a07618e337e364426327e506f3f

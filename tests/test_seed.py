@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -81,6 +82,34 @@ def test_run_seed_stops_at_max_requests(tmp_path: Path) -> None:
     assert summary["stop_reason"] == "max_requests"
 
 
+def test_seed_does_not_start_capture_when_queue_read_uses_remaining_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr("fyi_archive.seed.time.monotonic", lambda: clock[0])
+
+    def slow_queue() -> Iterator[SeedRequest]:
+        clock[0] = 65
+        yield SeedRequest(42, "fictional")
+
+    def reject_capture(*_args: object) -> dict[str, str]:
+        pytest.fail("seed started a capture after its runtime expired")
+
+    ledger = tmp_path / "ledger.jsonl"
+    summary = run_seed(
+        requests=slow_queue(),
+        ledger_path=ledger,
+        data_dir=tmp_path,
+        derived_dir=tmp_path / "derived",
+        caps=SeedCaps(max_runtime_minutes=1),
+        dry_run=False,
+        capture=reject_capture,
+    )
+    assert summary["stop_reason"] == "max_runtime_minutes"
+    assert summary["processed"] == 0
+    assert not ledger.exists()
+
+
 def test_requests_from_jsonl_streams_discovered_rows_in_source_order(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -136,6 +165,37 @@ def test_requests_from_jsonl_preserves_slug_request_reference(tmp_path: Path) ->
         encoding="utf-8",
     )
     assert list(requests_from_jsonl(requests_path)) == [SeedRequest(slug, slug)]
+
+
+def test_canonical_seed_queue_rejects_synthetic_slug(tmp_path: Path) -> None:
+    path = tmp_path / "requests.jsonl"
+    path.write_text('{"request_id": 42}\n', encoding="utf-8")
+    assert next(requests_from_jsonl(path)) == SeedRequest(42, "request-42")
+    with pytest.raises(ValueError, match="must declare a canonical url_title"):
+        next(requests_from_jsonl(path, require_slug=True))
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--instance", "au-rtk"], "requires an NZ request queue and serial capture"),
+        (["--concurrency", "2"], "requires an NZ request queue and serial capture"),
+        (["--min-interval", "nan"], "must be finite and non-negative"),
+        (["--max-runtime-minutes", "0"], "must be finite and positive"),
+        (["--rust-cli", "relative-client"], "must be an absolute executable file"),
+    ],
+)
+def test_rust_seed_rejects_an_unsupported_configuration(
+    tmp_path: Path, options: list[str], message: str
+) -> None:
+    queue = tmp_path / "queue.jsonl"
+    executable = tmp_path / "rust-cli"
+    executable.touch(mode=0o700)
+    result = CliRunner().invoke(
+        app, ["seed", "run", "--requests-file", str(queue), "--rust-cli", str(executable), *options]
+    )
+    assert result.exit_code == 2
+    assert message in " ".join(result.output.split())
 
 
 def test_requests_from_jsonl_is_demand_driven(tmp_path: Path) -> None:

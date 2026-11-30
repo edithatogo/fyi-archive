@@ -163,7 +163,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  P["push / PR"] --> T["tests.yml<br/>uv --frozen · matrix 3.12/3.14<br/>pytest+cov · version-consistency"]
+  P["push / PR"] --> T["tests.yml<br/>uv --frozen · Python 3.15.2<br/>pytest+cov · version-consistency"]
   P --> Q["code_quality.yml<br/>ruff · ty · typos · taplo · actionlint · zizmor"]
   P --> CW["codeql.yml · scorecard.yml"]
   SCH["schedule"] --> HS["hf_sync.yml (daily)"]

@@ -121,7 +121,7 @@ def gh_json(args: list[str]) -> list[dict[str, Any]]:
             capture_output=True,
             text=True,
         )
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         return []
     if not completed.stdout.strip():
         return []

@@ -70,13 +70,18 @@ jobs:
       USE_REGISTRY_DEFAULTS: ${{ inputs.use_registry_defaults }}
       AUTONOMOUS_LIVE_CAPTURE_ENABLED: ${{ vars.AUTONOMOUS_LIVE_CAPTURE_ENABLED || 'false' }}
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
       - name: Install dependencies
         run: uv sync --extra dev --frozen
       - name: Resolve validated instance automation policy

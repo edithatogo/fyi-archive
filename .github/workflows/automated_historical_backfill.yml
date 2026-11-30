@@ -122,13 +122,18 @@ jobs:
       WORKER_MAX_CHUNKS: ${{ inputs.worker_max_chunks || '2' }}
       WORKER_MAX_PARALLEL: ${{ inputs.worker_max_parallel || '1' }}
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
+          python-version-file: ".python-version"
 
       - name: Load persisted controller state
         run: |

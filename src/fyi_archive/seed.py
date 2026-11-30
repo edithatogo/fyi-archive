@@ -10,8 +10,8 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -120,7 +120,7 @@ def tail_text(value: str, limit: int = 4000) -> str:
     return value[-limit:]
 
 
-def requests_from_jsonl(path: Path) -> Iterator[SeedRequest]:
+def requests_from_jsonl(path: Path, *, require_slug: bool = False) -> Iterator[SeedRequest]:
     """Load request IDs and lightweight metadata from JSONL."""
     with path.open(encoding="utf-8") as handle:
         line_number = 0
@@ -136,9 +136,12 @@ def requests_from_jsonl(path: Path) -> Iterator[SeedRequest]:
             request_id = (
                 int(raw_request_id) if str(raw_request_id).isdigit() else str(raw_request_id)
             )
+            url_title = data.get("url_title")
+            if require_slug and (not isinstance(url_title, str) or not url_title.strip()):
+                raise ValueError(f"JSONL line {line_number} must declare a canonical url_title")
             yield SeedRequest(
                 request_id=request_id,
-                url_title=str(data.get("url_title") or f"request-{request_id}"),
+                url_title=str(url_title or f"request-{request_id}"),
                 title=str(data.get("title") or ""),
                 authority=str(data.get("authority") or ""),
             )
@@ -339,6 +342,18 @@ def capture_with_retry(
     raise last_error
 
 
+def _retained_legacy_bytes(derived: Path, capture: dict[str, Any]) -> int:
+    paths = set(derived.rglob("*")) if derived.is_dir() else {derived}
+    for key in ("warc_path", "wacz_path"):
+        if capture.get(key):
+            paths.add(Path(capture[key]))
+    paths.update(
+        Path(record["path"]) for record in capture.get("resources", []) if record.get("path")
+    )
+    regular = {path.resolve() for path in paths if not path.is_symlink() and path.is_file()}
+    return sum(path.stat().st_size for path in regular)
+
+
 def run_seed(
     *,
     requests: Iterable[SeedRequest],
@@ -353,6 +368,8 @@ def run_seed(
     fyi_cli_args: Sequence[str] = (),
     min_interval_seconds: float = 0.0,
     continue_on_error: bool = False,
+    capture: Callable[[SeedRequest, Path, Path, SeedCaps, Sequence[str]], dict[str, Any]]
+    | None = None,
 ) -> dict[str, int | str | None]:
     """Run a resumable historical seed over request records."""
     ensure_disk_budget(data_dir, caps.max_disk_gb)
@@ -362,6 +379,7 @@ def run_seed(
     failed = 0
     skipped = 0
     bytes_written = 0
+    source_response_bytes: int | None = 0
     stop_reason: str | None = None
     last_capture_at: float | None = None
 
@@ -384,6 +402,8 @@ def run_seed(
             skipped += 1
             continue
 
+        size = None
+        source_size: int | None = 0
         if dry_run:
             output_path = dry_run_capture(request, derived_dir)
         else:
@@ -392,11 +412,28 @@ def run_seed(
                 if remaining:
                     time.sleep(remaining)
             try:
-                capture_summary = capture_with_retry(
+                capture_caps = caps
+                if capture is not None:
+                    remaining_minutes = (
+                        caps.max_runtime_minutes - (time.monotonic() - started_at) / 60
+                        if caps.max_runtime_minutes is not None
+                        else None
+                    )
+                    if remaining_minutes is not None and remaining_minutes <= 0:
+                        stop_reason = "max_runtime_minutes"
+                        break
+                    capture_caps = replace(
+                        caps,
+                        max_bytes=max(0, caps.max_bytes - bytes_written)
+                        if caps.max_bytes is not None
+                        else None,
+                        max_runtime_minutes=remaining_minutes,
+                    )
+                capture_summary = (capture or capture_with_retry)(
                     request,
                     data_dir,
                     dist_dir,
-                    caps,
+                    capture_caps,
                     fyi_cli_args,
                 )
                 last_capture_at = time.monotonic()
@@ -424,7 +461,25 @@ def run_seed(
                 raise
             output_path = Path(str(capture_summary["derived_path"]))
 
-        size = output_path.stat().st_size if output_path.exists() else 0
+            if capture is not None:
+                size = capture_summary.get("bytes_written")
+                if not isinstance(size, int) or isinstance(size, bool) or size < 0:
+                    raise ValueError("capture must report a non-negative byte count")
+                source_size = capture_summary.get("source_response_bytes")
+            else:
+                size = _retained_legacy_bytes(output_path, capture_summary)
+                source_size = capture_summary.get("bytes_written")
+        if size is None:
+            size = output_path.stat().st_size if output_path.exists() else 0
+        if source_size is not None and (
+            not isinstance(source_size, int) or isinstance(source_size, bool) or source_size < 0
+        ):
+            msg = "capture source response bytes must be a non-negative integer"
+            raise ValueError(msg)
+        if source_size is None or source_response_bytes is None:
+            source_response_bytes = None
+        else:
+            source_response_bytes += source_size
         bytes_written += size
         processed += 1
         append_ledger(
@@ -433,6 +488,7 @@ def run_seed(
                 "request_id": request.request_id,
                 "status": "completed",
                 "bytes_written": size,
+                "source_response_bytes": source_size,
                 "output_path": output_path.as_posix(),
                 "completed_at": utc_now(),
                 "date_from": date_from,
@@ -440,12 +496,14 @@ def run_seed(
                 "dry_run": dry_run,
             },
         )
+        completed.add(request.request_id)
 
     return {
         "processed": processed,
         "failed": failed,
         "skipped": skipped,
         "bytes_written": bytes_written,
+        "source_response_bytes": source_response_bytes,
         "date_from": date_from,
         "date_to": date_to,
         "stop_reason": stop_reason,
