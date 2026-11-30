@@ -130,6 +130,27 @@ def test_attachment_path_escape_is_rejected(tmp_path: Path) -> None:
         build_raw_inventory(tmp_path, expected_requests=1)
 
 
+def test_response_url_matches_its_warc_target(tmp_path: Path) -> None:
+    make_capture(tmp_path)
+    metadata = tmp_path / "data/raw/requests/example/1/snapshot_meta.json"
+    document = json.loads(metadata.read_bytes())
+    document["resources"][0]["url"] = "https://example.org/another-request.json"
+    metadata.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="corrupt WARC response"):
+        build_raw_inventory(tmp_path, expected_requests=1)
+
+
+def test_response_requires_a_warc_target(tmp_path: Path) -> None:
+    make_capture(tmp_path)
+    warc = tmp_path / "data/warc/capture.warc.gz"
+    original = gzip.decompress(warc.read_bytes())
+    target_header = b"WARC-Target-URI: https://example.org/json\r\n"
+    assert target_header in original
+    warc.write_bytes(gzip.compress(original.replace(target_header, b"WARC-Target-URI:\r\n", 1)))
+    with pytest.raises(ValueError, match="missing WARC response target"):
+        build_raw_inventory(tmp_path, expected_requests=1)
+
+
 def test_missing_response_kind_and_wrong_receipt_fail(tmp_path: Path) -> None:
     make_capture(tmp_path)
     expected = build_raw_inventory(tmp_path, expected_requests=1)

@@ -23,6 +23,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 from fyi_archive.seed import SAFE_REQUEST_ID, CaptureError, SeedCaps, SeedRequest
 
 MAX_ATTACHMENT_COUNT = 100
+MAX_EVIDENCE_FILE_BYTES = 32 * 1024 * 1024
 ATTACHMENT_FIELDS = (
     "attachments",
     "incoming_message_attachments",
@@ -225,7 +226,7 @@ def capture_offline_evidence(
             for label in ("raw", "result", "receipt", "wacz", "link"):
                 extension = "wacz" if label == "wacz" else "raw" if label == "raw" else "json"
                 target = snapshot / f"{index}-{label}.{extension}"
-                limit = 32 * 1024 * 1024
+                limit = MAX_EVIDENCE_FILE_BYTES
                 if caps.max_bytes is not None:
                     limit = min(limit, max(0, caps.max_bytes - total_bytes))
                 _copy_regular(getattr(item, label), target, limit)

@@ -9,13 +9,17 @@ import os
 import shutil
 import subprocess
 import zipfile
+from collections.abc import Sequence
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Any
 
+import httpx
 import polars as pl
 import pytest
+from fyi_system.archive_capture import capture_request
+from fyi_system.process_events import export_process_events
 from typer.testing import CliRunner
 from warcio.archiveiterator import ArchiveIterator
 
@@ -30,6 +34,11 @@ from fyi_archive.cli import app
 from fyi_archive.manifest import load_request_directory_record
 from fyi_archive.offline_seed import SourceEvidence, capture_offline_evidence, request_attachments
 from fyi_archive.process_projection import build_process_projection, verify_process_projection
+from fyi_archive.raw_batch_retention import (
+    build_raw_inventory,
+    verify_raw_inventory,
+    verify_raw_source_parity,
+)
 from fyi_archive.rust_seed import capture_rust_request
 from fyi_archive.seed import CaptureError, SeedCaps, SeedRequest, load_ledger, run_seed
 
@@ -271,7 +280,7 @@ def test_rust_seed_deduplicates_direct_links_and_ignores_html_conversions() -> N
 
 
 def test_seed_cli_captures_with_rust_and_resumes_without_source(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rust_cli: Path
 ) -> None:
     source = os.environ.get("FYI_OFFLINE_SEED_SOURCE_CLI")
     if not source:
@@ -287,7 +296,7 @@ def test_seed_cli_captures_with_rust_and_resumes_without_source(
         tmp_path / "queue.jsonl", [{"request_id": 123, "url_title": "example_request"}]
     )
     ledger = tmp_path / "ledger.jsonl"
-    derived = tmp_path / "derived"
+    derived = tmp_path / "data/raw/requests/nz-fyi"
     args = [
         "seed",
         "run",
@@ -340,6 +349,40 @@ def test_seed_cli_captures_with_rust_and_resumes_without_source(
     assert row["bytes_written"] == sum(
         path.stat().st_size for path in case.rglob("*") if path.is_file()
     )
+    with pytest.raises(ValueError, match="requires an absolute Rust verifier"):
+        build_raw_inventory(tmp_path, expected_requests=1)
+    inventory = build_raw_inventory(tmp_path, expected_requests=1, rust_cli=rust_cli)
+    assert inventory["warc_resource_count"] == 3
+    assert inventory["attachment_census"][0]["missing_count"] == 0
+    assert inventory["attachment_census"][0]["retained_count"] == 1
+    restored = tmp_path / "restored"
+    shutil.copytree(tmp_path / "data", restored / "data")
+    verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
+    restored_case = restored / case.relative_to(tmp_path)
+    unexpected = restored_case / "evidence/unclaimed.json"
+    unexpected.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected object in linked source evidence"):
+        verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
+    unexpected.unlink()
+    snapshot = restored_case / "snapshot_meta.json"
+    snapshot_bytes = snapshot.read_bytes()
+    metadata = json.loads(snapshot_bytes)
+    metadata["resources"] = metadata["resources"][:1]
+    snapshot.write_text(json.dumps(metadata), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid linked source resource count"):
+        verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
+    snapshot.write_bytes(snapshot_bytes)
+    with monkeypatch.context() as limited:
+        limited.setattr("fyi_archive.raw_batch_retention.MAX_EVIDENCE_FILE_BYTES", 1)
+        with pytest.raises(ValueError, match="linked page receipt exceeds its verification budget"):
+            verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
+    (restored_case / "page.html").write_bytes(b"invalid projection")
+    with pytest.raises(ValueError, match="differs from verified source evidence"):
+        verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
+    shutil.copyfile(case / "page.html", restored_case / "page.html")
+    (restored_case / "evidence/2-wacz.wacz").write_bytes(b"invalid WACZ")
+    with pytest.raises(ValueError, match="retained linked source verification failed"):
+        verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
     before = ledger.read_bytes()
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
@@ -612,6 +655,213 @@ def test_seed_migrates_case_701_without_editing_verified_sidecar(
     _export(rust_cli, derived, events, attachments, checkpoint)
     assert events.read_bytes() == b""
     assert _read_rows(attachments) == [attachment]
+
+
+@pytest.mark.parametrize("legacy_gap", [False, True], ids=["equal-capture", "attachment-gap"])
+def test_nz_shadow_checks_source_parity_and_restores_the_legacy_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rust_cli: Path,
+    source_evidence: tuple[SourceEvidence, ...],
+    legacy_gap: bool,
+) -> None:
+    source = os.environ.get("FYI_OFFLINE_SEED_SOURCE_CLI")
+    if not source:
+        pytest.skip("requires the pinned Rust source fixture")
+    origin = "https://source.invalid"
+    queue = (SeedRequest(123, "example_request"),)
+    if legacy_gap:
+        queue += (REQUEST,)
+    case_count = len(queue)
+    new_root = tmp_path / "rust"
+    new_data = new_root / "data"
+    new_derived = new_data / "raw/requests/nz-fyi"
+    new_ledger = new_data / "_state/ledger.jsonl"
+
+    def rust_capture(
+        request: SeedRequest, data: Path, dist: Path, caps: SeedCaps, args: Sequence[str]
+    ) -> dict[str, Any]:
+        if request == REQUEST:
+            return capture_offline_evidence(
+                request,
+                data,
+                dist,
+                caps,
+                args,
+                evidence=source_evidence,
+                verifier=rust_cli,
+                derived_root=new_derived,
+            )
+        return capture_rust_request(
+            request,
+            data,
+            dist,
+            caps,
+            args,
+            cli=Path(source),
+            base_url=origin,
+            derived_root=new_derived,
+            rate_limit_name="nz-fyi",
+            minimum_interval=0,
+        )
+
+    newer = run_seed(
+        requests=queue,
+        ledger_path=new_ledger,
+        data_dir=new_data,
+        derived_dir=new_derived,
+        dist_dir=new_root / "dist",
+        caps=SeedCaps(),
+        dry_run=False,
+        capture=rust_capture,
+    )
+    new_inventory = build_raw_inventory(new_root, expected_requests=case_count, rust_cli=rust_cli)
+    verify_raw_inventory(new_root, new_inventory, rust_cli=rust_cli)
+
+    frozen: dict[str, tuple[str, bytes]] = {}
+    for request in queue:
+        case = new_derived / str(request.request_id)
+        evidence = case / "evidence"
+        resources = json.loads((case / "snapshot_meta.json").read_bytes())["resources"]
+        for index, resource in enumerate(resources):
+            receipt = json.loads((evidence / f"{index}-receipt.json").read_bytes())
+            url = receipt["responses"][0]["url"]
+            body = (evidence / f"{index}-raw.raw").read_bytes()
+            with zipfile.ZipFile(evidence / f"{index}-wacz.wacz") as wacz:
+                records = ArchiveIterator(io.BytesIO(wacz.read("archive/data.warc.gz")))
+                content_type = next(records).http_headers.get_header("Content-Type")
+            frozen[url] = (content_type, body)
+            if resource["kind"] == "request-json":
+                frozen[f"{origin}/request/{request.request_id}.json"] = frozen[url]
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        content_type, body = frozen[str(request.url)]
+        return httpx.Response(200, headers={"Content-Type": content_type}, content=body)
+
+    def legacy_capture(
+        request: SeedRequest, data: Path, dist: Path, _caps: SeedCaps, _args: Sequence[str]
+    ) -> dict[str, Any]:
+        return capture_request(
+            request_ref=str(request.request_id),
+            base_url=origin,
+            data_dir=data,
+            dist_dir=dist,
+            transport=httpx.MockTransport(respond),
+        )
+
+    old_root = tmp_path / "legacy"
+    old_root.mkdir()
+    old_ledger = old_root / "data/_state/ledger.jsonl"
+    old_derived = old_root / "data/raw/requests"
+
+    def run_legacy() -> dict[str, int | str | None]:
+        with monkeypatch.context() as current:
+            current.chdir(old_root)
+            return run_seed(
+                requests=queue,
+                ledger_path=old_ledger,
+                data_dir=Path("data"),
+                derived_dir=old_derived,
+                dist_dir=Path("dist"),
+                caps=SeedCaps(),
+                dry_run=False,
+            )
+
+    monkeypatch.setattr("fyi_archive.seed.capture_with_fyi_cli", legacy_capture)
+    legacy = run_legacy()
+    old_inventory = build_raw_inventory(old_root, expected_requests=case_count)
+    verify_raw_inventory(old_root, old_inventory)
+    assert legacy["processed"] == newer["processed"] == case_count
+    assert (
+        load_ledger(old_ledger)
+        == load_ledger(new_ledger)
+        == {request.request_id for request in queue}
+    )
+    if legacy_gap:
+        assert (old_inventory["warc_resource_count"], new_inventory["warc_resource_count"]) == (
+            5,
+            6,
+        )
+        assert newer["source_response_bytes"] == 928
+        assert legacy["source_response_bytes"] == 896
+        with pytest.raises(ValueError, match=r"raw source parity differs for 1 request"):
+            verify_raw_source_parity(
+                old_root, new_root, expected_requests=case_count, rust_cli=rust_cli
+            )
+    else:
+        assert old_inventory["warc_resource_count"] == new_inventory["warc_resource_count"] == 3
+        assert legacy["source_response_bytes"] == newer["source_response_bytes"]
+        verify_raw_source_parity(
+            old_root, new_root, expected_requests=case_count, rust_cli=rust_cli
+        )
+        with pytest.raises(ValueError, match="separate legacy and Rust batch roots"):
+            verify_raw_source_parity(
+                old_root, old_root, expected_requests=case_count, rust_cli=rust_cli
+            )
+
+    legacy_checkpoint = tmp_path / "legacy.json"
+    legacy_events = tmp_path / "legacy-events.jsonl"
+    legacy_attachments = tmp_path / "legacy-attachments.jsonl"
+    export_process_events(
+        derived_dir=old_derived,
+        output=legacy_events,
+        captured_at=CAPTURED_AT,
+        checkpoint=legacy_checkpoint,
+        base_url=origin,
+        attachments_output=legacy_attachments,
+    )
+    legacy_bytes = legacy_checkpoint.read_bytes(), old_ledger.read_bytes()
+    migrated = tmp_path / "migrated.json"
+    events = tmp_path / "rust-events.jsonl"
+    attachments = tmp_path / "rust-attachments.jsonl"
+    _export(
+        rust_cli,
+        new_derived,
+        events,
+        attachments,
+        migrated,
+        "--legacy-checkpoint",
+        str(legacy_checkpoint),
+        "--legacy-events",
+        str(legacy_events),
+    )
+    assert events.read_bytes() == b""
+    old_attachments = {row["attachment_id"]: row for row in _read_rows(legacy_attachments)}
+    new_attachments = {row["attachment_id"]: row for row in _read_rows(attachments)}
+    assert old_attachments.keys() == new_attachments.keys()
+    assert all(row["locator"] is None for row in new_attachments.values())
+    if legacy_gap:
+        (gap,) = (
+            identity
+            for identity, row in old_attachments.items()
+            if row["logical_request_id"] == "urn:fyi:nz-fyi:request:701"
+        )
+        assert old_attachments[gap]["warc_record_id"] is None
+        assert new_attachments[gap]["warc_record_id"]
+    checkpoint_rows = json.loads(migrated.read_bytes())["event_digests"]
+    assert {key: row["revision"] for key, row in checkpoint_rows.items()} == {
+        row["event_id"]: row["revision"] for row in _read_rows(legacy_events)
+    }
+
+    def unexpected_capture(*_args: object) -> None:
+        pytest.fail("rollback attempted to recapture a completed case")
+
+    monkeypatch.setattr("fyi_archive.seed.capture_with_fyi_cli", unexpected_capture)
+    rollback = tmp_path / "rollback.json"
+    rollback.write_bytes(legacy_bytes[0])
+    resumed_events = tmp_path / "rollback-events.jsonl"
+    assert run_legacy()["skipped"] == case_count
+    export_process_events(
+        derived_dir=old_derived,
+        output=resumed_events,
+        captured_at=CAPTURED_AT,
+        checkpoint=rollback,
+        base_url=origin,
+    )
+    assert resumed_events.read_bytes() == b""
+    assert (legacy_checkpoint.read_bytes(), old_ledger.read_bytes()) == legacy_bytes
+    verify_raw_inventory(old_root, old_inventory)
 
 
 def _corrupt(path: Path) -> None:
