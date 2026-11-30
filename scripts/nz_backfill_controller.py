@@ -23,7 +23,7 @@ def main() -> None:
     """Apply one fail-closed controller transition."""
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("reserve", "complete", "abandon", "next"))
-    parser.add_argument("--body", type=Path, required=True)
+    parser.add_argument("--body", dest="state_file", type=Path, required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--start-offset", type=int)
     parser.add_argument("--batch-size", type=int)
@@ -31,7 +31,7 @@ def main() -> None:
     parser.add_argument("--receipt", type=Path)
     args = parser.parse_args()
 
-    state = decode_state(args.body.read_text(encoding="utf-8"))
+    state = decode_state(args.state_file.read_text(encoding="utf-8"))
     if args.action == "next":
         print(next_dispatch_offset(state))
         return

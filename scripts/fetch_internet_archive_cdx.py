@@ -200,7 +200,7 @@ def main() -> int:
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"rows": len(payload) - 1, "output": str(args.output)}, sort_keys=True))
+    print("Wrote CDX export")
     return 0
 
 

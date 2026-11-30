@@ -1,4 +1,5 @@
 import json
+import sys
 
 import scripts.fetch_internet_archive_cdx as cdx
 from scripts.fetch_internet_archive_cdx import fetch_cdx
@@ -16,6 +17,29 @@ class _Response:
 
     def read(self):
         return self.payload
+
+
+def test_cli_reports_success_without_logging_the_capture_or_output_path(
+    monkeypatch, tmp_path, capsys
+):
+    output = tmp_path / "private" / "inventory.json"
+    payload = [["original"], ["https://example.test/request/fictional"]]
+    monkeypatch.setattr(cdx, "fetch_cdx", lambda *_args, **_kwargs: payload)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fetch_internet_archive_cdx.py",
+            "--url-pattern",
+            "example.test/request/*",
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert cdx.main() == 0
+    assert json.loads(output.read_text(encoding="utf-8")) == payload
+    assert capsys.readouterr().out == "Wrote CDX export\n"
 
 
 def test_fetches_pages_deduplicates_rows_and_retries() -> None:

@@ -1,0 +1,17 @@
+name: Offline AI security
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-ai-security:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: edithatogo/repository-standards/.github/workflows/reusable-ai-sec-apple.yml@3eaf720e9ba5aee2b1423edee3ba9e9db512855c
+    permissions:
+      contents: read
+    with:
+      enforce_ai: false
