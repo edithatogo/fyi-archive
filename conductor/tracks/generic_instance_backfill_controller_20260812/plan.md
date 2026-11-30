@@ -49,6 +49,17 @@
 - [ ] Cut over NZ only after hosted evidence is linked to #370 and #196; retain
   a documented rollback window.
 
+The [source-switch rehearsal](../../../docs/offline-seed-handoff.md#nz-source-switch-rehearsal)
+verified raw capture parity and rollback on a fictional case with an attachment
+and on a retained NZ case with no attachments. A second fictional case showed
+that identical attachment rows can conceal missing legacy payload bytes. The
+parity gate rejected the batch.
+
+[NZ source-index run 46330097076](https://github.com/edithatogo/fyi-archive/actions/runs/46330097076)
+retained a resumable checkpoint. All 89 saved pages and 89,000 observations
+verified locally. Pagination remains incomplete, so the checkpoint cannot
+qualify a production queue.
+
 ## Phase 7: Next instance
 
 - [ ] Select the next archive instance from evidence-backed readiness, not a

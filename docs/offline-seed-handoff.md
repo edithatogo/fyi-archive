@@ -8,9 +8,12 @@ validation. The private attachment sidecar keeps the verified source URL, WARC
 record ID, content type and size. This lets the Rust exporter preserve the legacy
 attachment ID during checkpoint migration. The public locator stays null.
 
-The Offline seed handoff workflow builds the Rust CLI from the exact source commit
-in `FYI_CLI_REVISION`. It runs the same binary for `verify-acquisition-receipt`
-and `export-process-events` in a network-disabled namespace. The archive test checks
+The Offline seed handoff workflow verifies the
+[Rust CLI 0.1.2 Linux release](https://github.com/edithatogo/fyi-cli/releases/tag/fyi-cli-v0.1.2)
+against its pinned SHA-256 and GitHub build attestation. It builds the in-process
+source fixture from the same pinned source commit. The published binary runs
+`verify-acquisition-receipt` and `export-process-events` in a network-disabled
+namespace. The archive test checks
 three receipt-linked WACZ captures and their exact response bytes, three timeline
 events, the linked attachment, package checksums, and checkpoint restoration after
 an event deletion. The legacy migration test verifies the original event and
@@ -58,8 +61,8 @@ the existing in-process Rust source fixture.
 
 ## Reproduce the offline workflow
 
-Build the pinned Rust revision and use the isolated Python 3.15.2 environment
-to run the same test locally.
+Select a verified Rust binary, build its matching source fixture and use the
+isolated Python 3.15.2 environment to run the same test locally.
 
 ```sh
 uv venv --python 3.15.2 .venv
@@ -71,5 +74,32 @@ FYI_OFFLINE_SEED_LEGACY_FIXTURE=/absolute/path/to/rust/conformance/archive/legac
 ```
 
 Build the example with `--example source-resource-fixture --features sdk-regression-fixture`.
-Archive cutover also requires a qualified release pin, broader NZ shadow
-parity and source-switch rollback.
+
+## NZ source-switch rehearsal
+
+Keep the legacy capture root and its ledger and checkpoint as frozen inputs.
+Stage the Rust output under `data/raw/requests/nz-fyi` in a separate root.
+Check the retained originals before comparing their observations.
+
+```sh
+uv run python scripts/verify_raw_batch.py parity \
+  --legacy-root /absolute/path/to/legacy-batch \
+  --root /absolute/path/to/rust-batch \
+  --expected-requests 1 --rust-cli /absolute/path/to/fyi-cli
+```
+
+The comparator requires identical case IDs and ordered response digests, sizes
+and source URLs. The legacy inventory binds each URL to its WARC record. The
+only equivalent JSON lookup URLs are the numeric and canonical forms on the
+same origin and request path. The Rust inventory reverifies each receipt and
+WACZ and checks the restored derived files against them.
+
+In the fictional rehearsal, case 123 matched. Case 701 produced a legacy
+attachment row with no retained body. The verified Rust capture held the
+32-byte attachment, and the comparator rejected the unequal batch. Restoring
+the legacy checkpoint and selecting the legacy capture skipped the completed
+cases and emitted zero events. The retained NZ capture also matched its two
+linked response bodies and preserved both event IDs and revisions on resume.
+
+The live NZ cutover requires a complete source-index snapshot and a hosted
+shadow that verifies attachment bytes as well as page and event parity.

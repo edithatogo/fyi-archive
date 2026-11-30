@@ -15,15 +15,37 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+      attestations: read
       id-token: write # Existing Codecov integration uses OIDC.
     env:
-      FYI_CLI_REVISION: 435818afb82f458cde1e21f3ab8110859fdb7754
+      FYI_CLI_RELEASE: fyi-cli-v0.1.2
+      FYI_CLI_REVISION: c9b0446b5a12d02340c483d230e3d772f082fd2b
+      FYI_CLI_LINUX_SHA256: 8891ab3b16c1dc6e2b7ab87dfb2c7f755b3f1abfbdc8af9e147a0139e212342d
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Verify the published Linux CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_dir="$RUNNER_TEMP/fyi-archive-rust-cli"
+          mkdir "$release_dir"
+          gh release download "$FYI_CLI_RELEASE" --repo edithatogo/fyi-cli \
+            --pattern fyi-cli-linux-amd64.tar.gz --dir "$release_dir"
+          asset="$release_dir/fyi-cli-linux-amd64.tar.gz"
+          printf '%s  %s\n' "$FYI_CLI_LINUX_SHA256" "$asset" | sha256sum --check --status
+          gh attestation verify "$asset" --repo edithatogo/fyi-cli \
+            --signer-workflow edithatogo/fyi-cli/.github/workflows/release.yml \
+            --source-ref "refs/tags/$FYI_CLI_RELEASE" --source-digest "$FYI_CLI_REVISION" \
+            --deny-self-hosted-runners
+          test "$(tar -tzf "$asset")" = fyi-cli
+          tar -xOzf "$asset" fyi-cli > "$release_dir/fyi-cli"
+          chmod 0755 "$release_dir/fyi-cli"
+          test "$("$release_dir/fyi-cli" --version)" = "fyi-cli ${FYI_CLI_RELEASE#fyi-cli-v}"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: edithatogo/fyi-cli
@@ -33,16 +55,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: "1.100.0"
-      - name: Build the pinned Rust CLI
+      - name: Build the pinned Rust source fixture
         working-directory: rust-client
         run: |
           test "$(git rev-parse HEAD)" = "$FYI_CLI_REVISION"
           rustc --version
           cargo fetch --locked --target x86_64-unknown-linux-gnu
-          cargo build --locked --offline --package fyi-cli --bin fyi-cli
           cargo build --locked --offline --package fyi-cli \
             --example source-resource-fixture --features sdk-regression-fixture
-          target/debug/fyi-cli --version
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -54,7 +74,7 @@ jobs:
           uv pip sync --require-hashes --python .venv/bin/python .github/offline-seed-requirements.lock
       - name: Verify, seed, export, package and roll back the fictional case
         run: |
-          cli="$GITHUB_WORKSPACE/rust-client/target/debug/fyi-cli"
+          cli="$RUNNER_TEMP/fyi-archive-rust-cli/fyi-cli"
           source_cli="$GITHUB_WORKSPACE/rust-client/target/debug/examples/source-resource-fixture"
           fixture="$GITHUB_WORKSPACE/rust-client/conformance/archive/legacy-process-checkpoint-701.json"
           test -x "$cli"
