@@ -63,7 +63,8 @@ qualify a production queue.
 ### Finish the NZ source index
 
 1. Confirm the saved checkpoint is still available and no NZ source-index run
-   is active. Resume the existing workflow using the newly authorized total
+   is active. The workflow is manually disabled; enable it only after a new
+   source-read allowance is authorized. Resume it using the authorized total
    page cap. Keep the page size at 1,000.
 
    ```sh
@@ -74,11 +75,13 @@ qualify a production queue.
 
 2. Accept the resulting artifact only if the run succeeds, `retrieval_status`
    is `complete`, `pagination_complete` is true, and the raw CDX export
-   matches its recorded SHA-256. Run
-   `scripts/build_reconciled_backfill_queue.py` locally using that index,
-   retrieval evidence and the accompanying `latest_manifest.json`. Match
-   the queue count to the manifest's non-dry-run entries and retain the
-   queue digest and source run ID before acquiring any production lease.
+   matches its recorded SHA-256. First implement and verify a hosted handoff
+   that runs `scripts/build_reconciled_backfill_queue.py` using that index,
+   retrieval evidence and the accompanying `latest_manifest.json`, then
+   retains the queue and digest in private Hugging Face storage. Do not
+   download the index or source files to an operator's computer. Match the
+   queue count to the manifest's non-dry-run entries and retain the queue
+   digest and source run ID before acquiring any production lease.
 3. If pagination is incomplete, retain the new checkpoint and report the
    last verified page. A continuation that makes no progress calls for
    diagnosing the recorded failure before trying again.
@@ -97,6 +100,17 @@ matched the preceding artifact. Its three exporter attempts timed out.
 then reached the authorized ceiling of 150 pages and 150,000 observations.
 Its retained checkpoint matches the earlier 145 pages and has a resume key.
 The snapshot remains incomplete, and a higher page cap is needed to continue.
+
+The 89-, 109-, 145- and 150-page artifacts are preserved in the
+[private NZ evidence dataset](https://huggingface.co/datasets/edithatogo/fyi-archive-nz-private-evidence).
+The hosted transfer verified their sizes and SHA-256 digests against GitHub
+and checked the uploaded bytes again. The 150-page artifact's SHA-256 is
+`f68cce624e0f56f14cb6d15ce3f9018d737cca9821dbdd8156e9d4c4ff5cc13e`.
+See [transfer run 46414654669](https://github.com/edithatogo/fyi-archive/actions/runs/46414654669)
+and [earlier-checkpoint transfer run 46416644256](https://github.com/edithatogo/fyi-archive/actions/runs/46416644256).
+The hosted queue handoff is not yet implemented or verified. The original
+61-page continuation allowance is exhausted; no further source reads are
+authorized by these preservation runs.
 
 ### Verify one hosted shadow case and one Wayback replay
 
