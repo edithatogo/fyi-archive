@@ -364,6 +364,18 @@ def test_seed_cli_captures_with_rust_and_resumes_without_source(
     with pytest.raises(ValueError, match="unexpected object in linked source evidence"):
         verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
     unexpected.unlink()
+    snapshot = restored_case / "snapshot_meta.json"
+    snapshot_bytes = snapshot.read_bytes()
+    metadata = json.loads(snapshot_bytes)
+    metadata["resources"] = metadata["resources"][:1]
+    snapshot.write_text(json.dumps(metadata), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid linked source resource count"):
+        verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
+    snapshot.write_bytes(snapshot_bytes)
+    with monkeypatch.context() as limited:
+        limited.setattr("fyi_archive.raw_batch_retention.MAX_EVIDENCE_FILE_BYTES", 1)
+        with pytest.raises(ValueError, match="linked page receipt exceeds its verification budget"):
+            verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
     (restored_case / "page.html").write_bytes(b"invalid projection")
     with pytest.raises(ValueError, match="differs from verified source evidence"):
         verify_raw_inventory(restored, inventory, rust_cli=rust_cli)
