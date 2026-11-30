@@ -60,6 +60,86 @@ retained a resumable checkpoint. All 89 saved pages and 89,000 observations
 verified locally. Pagination remains incomplete, so the checkpoint cannot
 qualify a production queue.
 
+### Finish the NZ source index
+
+1. Confirm the saved checkpoint is still available and no NZ source-index run
+   is active. Resume the existing workflow using the newly authorized total
+   page cap. Keep the page size at 1,000.
+
+   ```sh
+   max_pages="${NZ_AUTHORIZED_PAGE_CAP:?Set the authorized total page cap}"
+   gh workflow run nz_historical_source_indexes.yml --repo edithatogo/fyi-archive --ref main \
+     -f resume_run_id=46399431577 -f page_size=1000 -f max_pages="$max_pages" -f max_runtime_seconds=600
+   ```
+
+2. Accept the resulting artifact only if the run succeeds, `retrieval_status`
+   is `complete`, `pagination_complete` is true, and the raw CDX export
+   matches its recorded SHA-256. Run
+   `scripts/build_reconciled_backfill_queue.py` locally using that index,
+   retrieval evidence and the accompanying `latest_manifest.json`. Match
+   the queue count to the manifest's non-dry-run entries and retain the
+   queue digest and source run ID before acquiring any production lease.
+3. If pagination is incomplete, retain the new checkpoint and report the
+   last verified page. A continuation that makes no progress calls for
+   diagnosing the recorded failure before trying again.
+
+[The authorized continuation](https://github.com/edithatogo/fyi-archive/actions/runs/46390762210)
+timed out on each of its three export attempts. The retained artifact
+`15364217295` verified at 109 pages and 109,000 observations. Its original
+89 pages match the previous artifact byte for byte. The new checkpoint has
+a resume key, and the queue builder rejected the incomplete snapshot.
+
+A second authorized continuation,
+[run 46396933136](https://github.com/edithatogo/fyi-archive/actions/runs/46396933136),
+retained 145 verified pages and 145,000 observations. All 109 earlier pages
+matched the preceding artifact. Its three exporter attempts timed out.
+[Run 46399431577](https://github.com/edithatogo/fyi-archive/actions/runs/46399431577)
+then reached the authorized ceiling of 150 pages and 150,000 observations.
+Its retained checkpoint matches the earlier 145 pages and has a resume key.
+The snapshot remains incomplete, and a higher page cap is needed to continue.
+
+### Verify one hosted shadow case and one Wayback replay
+
+1. Choose one small public NZ request from the verified queue with a single
+   direct same-origin attachment. Confirm its numeric ID and canonical slug.
+   Approve the exact public paths and bounds for the authority feed, request
+   JSON, HTML page and attachment. Apply the existing robots and pacing rules.
+   Use the attested Rust CLI 0.1.2 `fetch-source-resource` command once per
+   approved resource. Verify a public request URL in the authority feed.
+   Confirm the attachment inventory before fetching its body.
+2. Verify the saved result, raw bytes, receipt and WACZ linkage for each
+   resource. Feed the same frozen case to the legacy adapter through its mock
+   transport and to the Rust archive importer. Use the
+   [existing source-switch rehearsal](../../../docs/offline-seed-handoff.md#nz-source-switch-rehearsal)
+   to compare the queue identity, original response and attachment bytes,
+   event and attachment IDs, and revisions. Restore the legacy checkpoint
+   in the shadow directory. Require the same completed IDs and zero new
+   events on resume.
+3. Choose one HTTPS CDX row with independently verified replay response size,
+   status and SHA-256. Reuse a retained reference for the exact URL and
+   timestamp when available. If one is unavailable, authorize one bounded
+   baseline Wayback read before approving the Rust replay. Take the expected
+   payload fields from this reference and preserve the CDX fields as source
+   metadata. Use `fyi_system.internet_archive_replay.seal_selection` from the
+   pinned CLI release source at `c9b0446`. Run the
+   [Rust replay](https://github.com/edithatogo/fyi-cli/blob/c9b0446b5a12d02340c483d230e3d772f082fd2b/docs/rust-wayback-replay.md)
+   with `--max-rows 1`, the exact target host and approved byte, time and
+   redirect limits. Verify the response files, result, receipt and WACZ
+   offline. The [July pilot](https://github.com/edithatogo/fyi-archive/actions/runs/30249689603)
+   and [July batch](https://github.com/edithatogo/fyi-archive/actions/runs/30250787474)
+   have no retained GitHub artifacts.
+4. Record the two outcomes and their private evidence digests here. If parity
+   fails, use the frozen evidence to isolate and fix the gap before any
+   further hosted reads. The existing cutover decision requires both
+   accepted outcomes and evidence linked to #370 and #196.
+
+The retained NZ catalog and CDX checkpoint identified one public
+attachment-bearing case and one Wayback row for the same request. Numeric
+attachment URLs are accepted when they agree with the verified request ID
+and canonical page. The offline comparison checked three fictional source
+responses, one attachment, and zero new events on rollback. Exact hosted
+authorization and evidence for the real case remain open.
+
 ## Phase 7: Next instance
 
 - [ ] Select the next archive instance from evidence-backed readiness, not a

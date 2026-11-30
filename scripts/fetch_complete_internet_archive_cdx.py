@@ -154,7 +154,16 @@ def main() -> int:
         config_sha256=config_sha256,
         legacy_config_sha256=legacy_config_sha256,
     )
+    checkpoint_path = checkpoint_dir / "checkpoint.json"
     checkpoint_record_count = len(existing_rows)
+    checkpoint: dict[str, object] = {
+        "schema_version": "2.0",
+        "config_sha256": config_sha256,
+        "completed_pages": start_chunk,
+        "next_page": start_chunk,
+        "next_resume_key": next_resume_key,
+        "record_count": checkpoint_record_count,
+    }
     print(
         json.dumps(
             {
@@ -168,32 +177,39 @@ def main() -> int:
         ),
         flush=True,
     )
-    if args.resume and start_chunk > 0 and next_resume_key is None:
-        # A completed checkpoint is authoritative; it has no resume key to query.
-        rows = [
-            header or ["original", "timestamp", "digest", "statuscode", "length"],
-            *existing_rows,
-        ]
+
+    def publish_complete(rows: list[list[str]]) -> None:
+        record_count = len(rows) - 1
+        if record_count != checkpoint["record_count"]:
+            raise RuntimeError("completed CDX export does not match its checkpoint")
+        raw = (json.dumps(rows, indent=2) + "\n").encode()
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+        args.output.write_bytes(raw)
+        checkpoint["next_resume_key"] = None
+        _write_json(checkpoint_path, checkpoint)
         _write_json(
             args.evidence,
             {
                 **base_evidence,
                 "retrieval_status": "complete",
                 "pagination_complete": True,
-                "response_sha256": hashlib.sha256(args.output.read_bytes()).hexdigest(),
-                "record_count": len(existing_rows),
+                "response_sha256": hashlib.sha256(raw).hexdigest(),
+                "record_count": record_count,
                 "checkpoint": {
-                    "config_sha256": config_sha256,
-                    "completed_pages": start_chunk,
-                    "next_page": start_chunk,
-                    "page_count": start_chunk,
-                    "next_resume_key": None,
+                    **checkpoint,
+                    "page_count": checkpoint["completed_pages"],
                     "resumable": False,
                 },
             },
         )
+
+    if args.resume and start_chunk > 0 and next_resume_key is None:
+        # A completed checkpoint is authoritative; it has no resume key to query.
+        rows = [
+            header or ["original", "timestamp", "digest", "statuscode", "length"],
+            *existing_rows,
+        ]
+        publish_complete(rows)
         print(
             json.dumps({
                 "event": "cdx-complete-checkpoint-reused",
@@ -221,17 +237,13 @@ def main() -> int:
             },
         )
         checkpoint_record_count += len(page_rows)
-        _write_json(
-            checkpoint_dir / "checkpoint.json",
-            {
-                "schema_version": "2.0",
-                "config_sha256": config_sha256,
-                "completed_pages": page + 1,
-                "next_page": page + 1,
-                "next_resume_key": resume_key,
-                "record_count": checkpoint_record_count,
-            },
+        checkpoint.update(
+            completed_pages=page + 1,
+            next_page=page + 1,
+            next_resume_key=resume_key,
+            record_count=checkpoint_record_count,
         )
+        _write_json(checkpoint_path, checkpoint)
         print(
             json.dumps(
                 {
@@ -267,8 +279,9 @@ def main() -> int:
             chunk_callback=save_page,
         )
     except Exception as error:
-        checkpoint = _load_checkpoint(checkpoint_dir, config_sha256=config_sha256)
-        completed_pages, failed_resume_key, _, partial_rows, _ = checkpoint
+        completed_pages, failed_resume_key, _, partial_rows, _ = _load_checkpoint(
+            checkpoint_dir, config_sha256=config_sha256
+        )
         _write_json(
             args.evidence,
             {
@@ -289,24 +302,7 @@ def main() -> int:
             },
         )
         raise
-    raw = json.dumps(rows, indent=2) + "\n"
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_bytes(raw.encode())
-    evidence = {
-        **base_evidence,
-        "retrieval_status": "complete",
-        "response_sha256": hashlib.sha256(raw.encode()).hexdigest(),
-        "record_count": len(rows) - 1,
-        "pagination_complete": True,
-        "checkpoint": {
-            "config_sha256": config_sha256,
-            "completed_pages": len(list(checkpoint_dir.glob("page-*.json"))),
-            "page_count": len(list(checkpoint_dir.glob("page-*.json"))),
-            "next_resume_key": None,
-            "resumable": False,
-        },
-    }
-    _write_json(args.evidence, evidence)
+    publish_complete(rows)
     return 0
 
 
