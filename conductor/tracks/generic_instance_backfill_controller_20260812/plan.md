@@ -60,6 +60,63 @@ retained a resumable checkpoint. All 89 saved pages and 89,000 observations
 verified locally. Pagination remains incomplete, so the checkpoint cannot
 qualify a production queue.
 
+### Finish the NZ source index
+
+1. Confirm the saved checkpoint is still available and no NZ source-index run
+   is active. After authorization, resume the existing workflow once. Keep
+   the page size at 1,000 and allow up to 61 additional pages.
+
+   ```sh
+   gh workflow run nz_historical_source_indexes.yml --repo edithatogo/fyi-archive --ref main \
+     -f resume_run_id=46330097076 -f page_size=1000 -f max_pages=150 -f max_runtime_seconds=600
+   ```
+
+2. Accept the resulting artifact only if the run succeeds, `retrieval_status`
+   is `complete`, `pagination_complete` is true, and the raw CDX export
+   matches its recorded SHA-256. Run
+   `scripts/build_reconciled_backfill_queue.py` locally using that index,
+   retrieval evidence and the accompanying `latest_manifest.json`. Match
+   the queue count to the manifest's non-dry-run entries and retain the
+   queue digest and source run ID before acquiring any production lease.
+3. If pagination is incomplete, retain the new checkpoint and report the
+   last verified page. A continuation that makes no progress calls for
+   diagnosing the recorded failure before trying again.
+
+### Verify one hosted shadow case and one Wayback replay
+
+1. Choose one small public NZ request from the verified queue with a single
+   direct same-origin attachment. Confirm its numeric ID and canonical slug.
+   Approve the exact public paths and bounds for the authority feed, request
+   JSON, HTML page and attachment. Apply the existing robots and pacing rules.
+   Use the attested Rust CLI 0.1.2 `fetch-source-resource` command once per
+   approved resource. Verify a public request URL in the authority feed.
+   Confirm the attachment inventory before fetching its body.
+2. Verify the saved result, raw bytes, receipt and WACZ linkage for each
+   resource. Feed the same frozen case to the legacy adapter through its mock
+   transport and to the Rust archive importer. Use the
+   [existing source-switch rehearsal](../../../docs/offline-seed-handoff.md#nz-source-switch-rehearsal)
+   to compare the queue identity, original response and attachment bytes,
+   event and attachment IDs, and revisions. Restore the legacy checkpoint
+   in the shadow directory. Require the same completed IDs and zero new
+   events on resume.
+3. Choose one HTTPS CDX row with independently verified replay response size,
+   status and SHA-256. Reuse a retained reference for the exact URL and
+   timestamp when available. If one is unavailable, authorize one bounded
+   baseline Wayback read before approving the Rust replay. Take the expected
+   payload fields from this reference and preserve the CDX fields as source
+   metadata. Use `fyi_system.internet_archive_replay.seal_selection` from the
+   pinned CLI release source at `c9b0446`. Run the
+   [Rust replay](https://github.com/edithatogo/fyi-cli/blob/c9b0446b5a12d02340c483d230e3d772f082fd2b/docs/rust-wayback-replay.md)
+   with `--max-rows 1`, the exact target host and approved byte, time and
+   redirect limits. Verify the response files, result, receipt and WACZ
+   offline. The [July pilot](https://github.com/edithatogo/fyi-archive/actions/runs/30249689603)
+   and [July batch](https://github.com/edithatogo/fyi-archive/actions/runs/30250787474)
+   have no retained GitHub artifacts.
+4. Record the two outcomes and their private evidence digests here. If parity
+   fails, use the frozen evidence to isolate and fix the gap before any
+   further hosted reads. The existing cutover decision requires both
+   accepted outcomes and evidence linked to #370 and #196.
+
 ## Phase 7: Next instance
 
 - [ ] Select the next archive instance from evidence-backed readiness, not a
