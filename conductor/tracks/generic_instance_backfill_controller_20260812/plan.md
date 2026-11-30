@@ -63,12 +63,13 @@ qualify a production queue.
 ### Finish the NZ source index
 
 1. Confirm the saved checkpoint is still available and no NZ source-index run
-   is active. After authorization, resume the existing workflow once. Keep
-   the page size at 1,000 and allow up to 61 additional pages.
+   is active. Resume the existing workflow using the newly authorized total
+   page cap. Keep the page size at 1,000.
 
    ```sh
+   max_pages="${NZ_AUTHORIZED_PAGE_CAP:?Set the authorized total page cap}"
    gh workflow run nz_historical_source_indexes.yml --repo edithatogo/fyi-archive --ref main \
-     -f resume_run_id=46330097076 -f page_size=1000 -f max_pages=150 -f max_runtime_seconds=600
+     -f resume_run_id=46399431577 -f page_size=1000 -f max_pages="$max_pages" -f max_runtime_seconds=600
    ```
 
 2. Accept the resulting artifact only if the run succeeds, `retrieval_status`
@@ -87,14 +88,15 @@ timed out on each of its three export attempts. The retained artifact
 `15364217295` verified at 109 pages and 109,000 observations. Its original
 89 pages match the previous artifact byte for byte. The new checkpoint has
 a resume key, and the queue builder rejected the incomplete snapshot.
-Use run `46390762210` as the next resume input when authorized.
 
 A second authorized continuation,
 [run 46396933136](https://github.com/edithatogo/fyi-archive/actions/runs/46396933136),
 retained 145 verified pages and 145,000 observations. All 109 earlier pages
-matched the preceding artifact. Its three exporter attempts timed out. The
-remaining five pages within the original limit of 150 are being attempted in
-[run 46399431577](https://github.com/edithatogo/fyi-archive/actions/runs/46399431577).
+matched the preceding artifact. Its three exporter attempts timed out.
+[Run 46399431577](https://github.com/edithatogo/fyi-archive/actions/runs/46399431577)
+then reached the authorized ceiling of 150 pages and 150,000 observations.
+Its retained checkpoint matches the earlier 145 pages and has a resume key.
+The snapshot remains incomplete, and a higher page cap is needed to continue.
 
 ### Verify one hosted shadow case and one Wayback replay
 
