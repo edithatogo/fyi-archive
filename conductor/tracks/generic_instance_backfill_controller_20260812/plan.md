@@ -124,6 +124,13 @@ Use run `46390762210` as the next resume input when authorized.
    further hosted reads. The existing cutover decision requires both
    accepted outcomes and evidence linked to #370 and #196.
 
+The retained NZ catalog and CDX checkpoint identified one public
+attachment-bearing case and one Wayback row for the same request. Numeric
+attachment URLs are accepted when they agree with the verified request ID
+and canonical page. The offline comparison checked three fictional source
+responses, one attachment, and zero new events on rollback. Exact hosted
+authorization and evidence for the real case remain open.
+
 ## Phase 7: Next instance
 
 - [ ] Select the next archive instance from evidence-backed readiness, not a
