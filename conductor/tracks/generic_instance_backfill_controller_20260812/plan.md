@@ -89,6 +89,13 @@ timed out on each of its three export attempts. The retained artifact
 a resume key, and the queue builder rejected the incomplete snapshot.
 Use run `46390762210` as the next resume input when authorized.
 
+A second authorized continuation,
+[run 46396933136](https://github.com/edithatogo/fyi-archive/actions/runs/46396933136),
+retained 145 verified pages and 145,000 observations. All 109 earlier pages
+matched the preceding artifact. Its three exporter attempts timed out. The
+remaining five pages within the original limit of 150 are being attempted in
+[run 46399431577](https://github.com/edithatogo/fyi-archive/actions/runs/46399431577).
+
 ### Verify one hosted shadow case and one Wayback replay
 
 1. Choose one small public NZ request from the verified queue with a single
