@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -52,9 +51,15 @@ def verified_files(root: Path, *, selected: Path) -> tuple[dict[str, Any], dict[
     rows = [json.loads(line) for line in selected.read_bytes().splitlines()]
     selected_ids = [row["request_id"] for row in rows]
     manifest_ids = [row["request_id"] for row in manifest["requests"]]
-    raw_ids = [
-        int(path.parent.name) for path in (root / "data/raw/requests").glob("*/*/request.json")
-    ]
+    raw_ids = []
+    for path in (root / "data/raw/requests").glob("*/*/request.json"):
+        if not re.fullmatch(r"[1-9][0-9]*", path.parent.name):
+            raise ValueError("invalid raw request identity")
+        request = json.loads(path.read_bytes())
+        identity = int(path.parent.name)
+        if request.get("id", request.get("request_id", identity)) != identity:
+            raise ValueError("raw request identity differs from directory")
+        raw_ids.append(identity)
     if (
         not selected_ids
         or any(type(identity) is not int or identity < 1 for identity in selected_ids)
@@ -111,19 +116,28 @@ def restore_and_verify(package: Path, destination: Path, *, selected: Path) -> d
         names = {member.filename for member in members}
         if len(names) != len(members) or not set(SIDECARS) <= names:
             raise ValueError("missing or duplicate package member")
+        if any(member.compress_type != ZIP_STORED or member.is_dir() for member in members):
+            raise ValueError("unexpected package member encoding")
         if sum(member.file_size for member in members) > MAX_PACKAGE_BYTES:
             raise ValueError("expanded package exceeds byte budget")
+        total = 0
         for member in members:
             relative = safe_relative(member.filename)
-            if member.compress_type != ZIP_STORED or member.is_dir():
-                raise ValueError("unexpected package member encoding")
             if member.filename not in SIDECARS and relative.parts[:1] != ("data",):
                 if relative.parts[:2] != ("dist", "site_snapshots"):
                     raise ValueError("unexpected package member path")
             target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(member) as source, target.open("xb") as output:
-                shutil.copyfileobj(source, output)
+                written = 0
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    written += len(chunk)
+                    total += len(chunk)
+                    if total > MAX_PACKAGE_BYTES or written > member.file_size:
+                        raise ValueError("readback exceeds byte budget")
+                    output.write(chunk)
+                if written != member.file_size:
+                    raise ValueError("readback member size mismatch")
     # Reuse the original-byte verifier without creating another full-size ZIP.
     evidence, files = verified_files(destination, selected=selected)
     if names != set(files):

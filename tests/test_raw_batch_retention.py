@@ -260,3 +260,9 @@ def test_private_raw_batch_reconstructs_original_bytes_and_rejects_wrong_ids(tmp
     selected.write_text('{"request_id":2}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="identities"):
         preserve_nz_raw_batch.build_package(root, tmp_path / "bad.zip", selected=selected)
+    selected.write_text('{"request_id":1}\\n', encoding="utf-8")
+    (root / "data/raw/requests/example/1").rename(root / "data/raw/requests/example/invalid")
+    inventory = build_raw_inventory(root, expected_requests=1)
+    (root / "raw-package-manifest.json").write_text(json.dumps(inventory), encoding="utf-8")
+    with pytest.raises(ValueError, match="raw request identity"):
+        preserve_nz_raw_batch.build_package(root, tmp_path / "bad-name.zip", selected=selected)

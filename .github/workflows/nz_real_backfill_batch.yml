@@ -137,6 +137,8 @@ jobs:
           hour = datetime.now(ZoneInfo("Pacific/Auckland")).hour
           if 6 <= hour < 20:
               raise SystemExit("live source dispatch window closed")
+          if not re.fullmatch(r"edithatogo/[A-Za-z0-9_.-]+", scope["raw_repo_id"]):
+              raise SystemExit("invalid private storage identity")
           print(f"::add-mask::{scope['raw_repo_id']}")
           require_private_raw_dataset(HfApi(token=os.environ["HF_TOKEN"]), scope["raw_repo_id"])
           pairs = {
