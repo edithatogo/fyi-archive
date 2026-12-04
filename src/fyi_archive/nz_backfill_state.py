@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from itertools import pairwise
 from operator import itemgetter
@@ -10,7 +11,12 @@ from typing import Any
 STATE_SCHEMA = "fyi-archive.nz-real-backfill-state.v1"
 
 
-def new_state(*, queue_count: int, completed: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def new_state(
+    *,
+    queue_count: int,
+    completed: list[dict[str, Any]] | None = None,
+    queue_sha256: str | None = None,
+) -> dict[str, Any]:
     """Create an empty controller state with optional reconciled ranges."""
     if queue_count < 1:
         raise ValueError("queue_count must be positive")
@@ -22,7 +28,15 @@ def new_state(*, queue_count: int, completed: list[dict[str, Any]] | None = None
         "receipts": [],
         "failures": [],
     }
+    if queue_sha256 is not None:
+        if completed:
+            raise ValueError("historical credits cannot initialize a newly bound queue")
+        state["queue_sha256"] = queue_sha256
     return validate_state(state)
+
+
+def _digest(value: object, length: int = 64) -> bool:
+    return isinstance(value, str) and re.fullmatch(rf"[0-9a-f]{{{length}}}", value) is not None
 
 
 def validate_state(state: dict[str, Any]) -> dict[str, Any]:
@@ -34,6 +48,8 @@ def validate_state(state: dict[str, Any]) -> dict[str, Any]:
     if queue_count < 1:
         raise ValueError("queue_count must be positive")
     normalized["queue_count"] = queue_count
+    if "queue_sha256" in normalized and not _digest(normalized["queue_sha256"]):
+        raise ValueError("invalid bound queue identity")
     completed = [_normalize_range(item, queue_count) for item in normalized.get("completed", [])]
     completed.sort(key=itemgetter("start_offset", "end_offset"))
     _reject_overlaps(completed, "completed ranges overlap")
@@ -49,10 +65,17 @@ def validate_state(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def reserve_range(
-    state: dict[str, Any], *, start_offset: int, batch_size: int, run_id: int
+    state: dict[str, Any],
+    *,
+    start_offset: int,
+    batch_size: int,
+    run_id: int,
+    queue_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Reserve one range, rejecting completed or concurrently leased work."""
     updated = validate_state(state)
+    if updated.get("queue_sha256") != queue_sha256:
+        raise ValueError("queue identity does not match controller state")
     requested = _requested_range(updated, start_offset, batch_size, run_id)
     for lease in updated["leases"]:
         if lease["run_id"] == run_id and _same_span(lease, requested):
@@ -78,6 +101,17 @@ def complete_range(
         raise ValueError("receipt start_offset does not match lease")
     if int(receipt.get("batch_size", -1)) != lease["end_offset"] - lease["start_offset"]:
         raise ValueError("receipt batch_size does not match lease")
+    if "queue_sha256" in updated:
+        if receipt.get("queue_sha256") != updated["queue_sha256"]:
+            raise ValueError("completion queue identity mismatch")
+        # Structural receipt gate only; a trusted receiver must independently verify bytes.
+        if (
+            not _digest(receipt.get("raw_package_manifest_sha256"))
+            or not _digest(receipt.get("durable_package_sha256"))
+            or receipt.get("durable_readback_sha256") != receipt.get("durable_package_sha256")
+            or not _digest(receipt.get("durable_storage_revision"), 40)
+        ):
+            raise ValueError("bound queue completion requires durable readback evidence")
     updated["leases"] = []
     updated["completed"].append(lease)
     updated["completed"].sort(key=itemgetter("start_offset", "end_offset"))

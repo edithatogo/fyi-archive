@@ -9,7 +9,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlparse
-from zipfile import ZipFile, ZipInfo
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 
 def request_slug(url: object) -> str:
@@ -206,6 +206,95 @@ def prepare_queue_package(
             ZipInfo("receipt.json"), json.dumps(receipt, sort_keys=True).encode() + b"\n"
         )
     return receipt
+
+
+def verify_queue_package(
+    path: Path, *, package_sha256: str, manifest_revision: str, source_run_id: str
+) -> tuple[dict[str, object], list[dict[str, object]]]:
+    """Verify a locally received candidate against independently supplied pins."""
+    limit = 128 * 1024**2
+    if path.stat().st_size > limit:
+        raise ValueError("queue package exceeds byte budget")
+    with path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != package_sha256:
+            raise ValueError("queue package SHA-256 mismatch")
+        source.seek(0)
+        with ZipFile(source) as package:
+            members = package.infolist()
+            if len(members) != 2 or {item.filename for item in members} != {
+                "queue.jsonl",
+                "receipt.json",
+            }:
+                raise ValueError("unexpected queue package members")
+            if any(item.compress_type != ZIP_STORED for item in members):
+                raise ValueError("queue package must use stored members")
+            if sum(item.file_size for item in members) > limit:
+                raise ValueError("queue package exceeds member budget")
+            receipt = json.loads(package.read("receipt.json"))
+            queue_bytes = package.read("queue.jsonl")
+    if not isinstance(receipt, dict) or receipt.get("schema") != (
+        "fyi-archive.nz-backfill-queue-receipt.v1"
+    ):
+        raise ValueError("invalid queue receipt schema")
+    if receipt.get("source_run_id") != source_run_id or not re.fullmatch(r"[0-9]+", source_run_id):
+        raise ValueError("queue source run mismatch")
+    if receipt.get("manifest_revision") != manifest_revision or not re.fullmatch(
+        r"[a-f0-9]{40}", manifest_revision
+    ):
+        raise ValueError("queue manifest revision mismatch")
+    for key in (
+        "manifest_sha256",
+        "raw_cdx_sha256",
+        "retrieval_evidence_sha256",
+        "source_index_sha256",
+        "queue_sha256",
+    ):
+        value = receipt.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+            raise ValueError("invalid queue evidence digest")
+    if hashlib.sha256(queue_bytes).hexdigest() != receipt["queue_sha256"]:
+        raise ValueError("queue SHA-256 mismatch")
+    if receipt.get("production_lease_authorized") is not False or (
+        receipt.get("archive_completeness_claimed") is not False
+    ):
+        raise ValueError("queue candidate must not claim authority or completeness")
+    rows = [json.loads(line) for line in queue_bytes.splitlines()]
+    count = receipt.get("queue_count")
+    if type(count) is not int or count < 1 or len(rows) != count:
+        raise ValueError("queue count mismatch")
+    manifest_count = receipt.get("manifest_count")
+    excluded = receipt.get("manifest_excluded_count")
+    archive_only = receipt.get("archive_only_slug_count")
+    if (
+        type(manifest_count) is not int
+        or type(excluded) is not int
+        or excluded < 0
+        or manifest_count != count + excluded
+    ):
+        raise ValueError("queue receipt count accounting mismatch")
+    if type(archive_only) is not int or archive_only < 0:
+        raise ValueError("queue receipt archive-only count is invalid")
+    previous_id = 0
+    slugs: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid queue row")
+        identity = row.get("request_id")
+        slug = row.get("url_title")
+        if type(identity) is not int or identity <= previous_id:
+            raise ValueError("queue IDs must be strictly increasing positive integers")
+        if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_.~-]+", slug):
+            raise ValueError("invalid canonical request slug")
+        if slug in {".", ".."} or slug in slugs:
+            raise ValueError("duplicate or unsafe request slug")
+        if row.get("source_url") not in {
+            f"https://fyi.org.nz/request/{slug}",
+            f"https://www.fyi.org.nz/request/{slug}",
+        }:
+            raise ValueError("queue source URL does not match NZ request identity")
+        previous_id = identity
+        slugs.add(slug)
+    return receipt, rows
 
 
 def main() -> int:
