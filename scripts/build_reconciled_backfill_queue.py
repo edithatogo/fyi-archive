@@ -256,6 +256,18 @@ def verify_queue_package(
     count = receipt.get("queue_count")
     if type(count) is not int or count < 1 or len(rows) != count:
         raise ValueError("queue count mismatch")
+    manifest_count = receipt.get("manifest_count")
+    excluded = receipt.get("manifest_excluded_count")
+    archive_only = receipt.get("archive_only_slug_count")
+    if (
+        type(manifest_count) is not int
+        or type(excluded) is not int
+        or excluded < 0
+        or manifest_count != count + excluded
+        or type(archive_only) is not int
+        or archive_only < 0
+    ):
+        raise ValueError("queue receipt count accounting mismatch")
     previous_id = 0
     slugs: set[str] = set()
     for row in rows:
