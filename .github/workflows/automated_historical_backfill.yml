@@ -277,15 +277,27 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${AVAILABLE_BATCHES:-0}" -le 0 ]; then
-            cat > .tmp/backfill-plan.json <<EOF
-          {
-            "batches": [],
-            "blocked_by_active_workers": true,
-            "complete": false,
-            "next_id": $(jq '.next_id // 1' .tmp/backfill-state.json),
-            "planned_count": 0
-          }
-          EOF
+            python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, str(Path("scripts")))
+          from plan_auto_backfill import no_dispatch_plan
+
+          state = json.loads(Path(".tmp/backfill-state.json").read_text(encoding="utf-8"))
+          plan = no_dispatch_plan(
+              state=state,
+              id_from=int(os.environ["ID_FROM"]),
+              id_to=int(os.environ["ID_TO"]),
+              cap=int(os.environ["MAX_BATCHES_EFFECTIVE"]),
+              active=int(os.environ["ACTIVE_WORKER_RUNS"]),
+          )
+          Path(".tmp/backfill-plan.json").write_text(
+              json.dumps(plan, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          PY
             cat .tmp/backfill-plan.json
             exit 0
           fi
@@ -324,7 +336,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$(jq '.planned_count' .tmp/backfill-plan.json)" = "0" ]; then
-            if [ "$(jq -r '.blocked_by_active_workers // false' .tmp/backfill-plan.json)" = "true" ]; then
+            if [ "$(jq -r '.dispatch_disposition // ""' .tmp/backfill-plan.json)" = "window_closed" ]; then
+              echo "Source dispatch window closed; no source reads scheduled"
+            elif [ "$(jq -r '.blocked_by_active_workers // false' .tmp/backfill-plan.json)" = "true" ]; then
               echo "Historical Backfill Batch runs are already active; not dispatching new work"
             else
               echo "No worker batches to dispatch"

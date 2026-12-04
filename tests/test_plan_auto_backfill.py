@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 MODULE_PATH = Path(__file__).parents[1] / "scripts" / "plan_auto_backfill.py"
 SPEC = importlib.util.spec_from_file_location("plan_auto_backfill", MODULE_PATH)
 if SPEC is None or SPEC.loader is None:
@@ -121,3 +123,25 @@ def test_plan_pending_requeues_is_complete_without_pending_batches() -> None:
     assert plan["batches"] == []
     assert plan["complete"] is True
     assert plan["requeue_only"] is True
+
+
+def test_no_dispatch_plan_distinguishes_closed_window_from_workers() -> None:
+    state = {"next_id": 250001, "batches": []}
+    day = plan_auto_backfill.no_dispatch_plan(state=state, id_from=1, id_to=250000, cap=0, active=0)
+    assert day["dispatch_disposition"] == "window_closed"
+    assert day["blocked_by_active_workers"] is False
+    assert day["legacy_range_exhausted"] is True
+    assert day["complete"] is False
+    busy = plan_auto_backfill.no_dispatch_plan(
+        state={"next_id": 2}, id_from=1, id_to=10, cap=2, active=2
+    )
+    assert busy["dispatch_disposition"] == "worker_capacity"
+    assert busy["blocked_by_active_workers"] is True
+    assert busy["legacy_range_exhausted"] is False
+
+
+def test_no_dispatch_plan_rejects_inconsistent_capacity() -> None:
+    with pytest.raises(ValueError, match="zero available slots"):
+        plan_auto_backfill.no_dispatch_plan(
+            state={"next_id": 1}, id_from=1, id_to=10, cap=1, active=0
+        )
