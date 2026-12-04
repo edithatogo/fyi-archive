@@ -319,6 +319,7 @@ def run_sync(
     instance = get_instance(instance_id)
     previous_state = load_sync_state(state_path)
     since = previous_state.last_successful_sync
+    previous_ids: set[int] = set()
 
     if dry_run:
         changes = load_changes(changes_path, since)
@@ -332,6 +333,9 @@ def run_sync(
                 manifest_dir=manifest_path.parent,
                 derived_dir=derived_dir,
             )
+            if manifest_path.exists():
+                restored = json.loads(manifest_path.read_text(encoding="utf-8"))
+                previous_ids = {int(row["request_id"]) for row in restored["requests"]}
             previous_manifest = write_diff_baseline_manifest(
                 derived_dir=derived_dir,
                 output_path=state_path.parent / "diff_baseline_manifest.json",
@@ -360,6 +364,9 @@ def run_sync(
             jurisdiction=jurisdiction,
         )
     manifest_sha256 = sha256_file(manifest_path)
+    current_ids = {int(row["request_id"]) for row in manifest["requests"]}
+    if not dry_run and hf_repo_id is not None and not previous_ids <= current_ids:
+        raise RuntimeError("Local diff would drop existing Hub request identities")
 
     sync_has_changes = changes_have_records(changes)
     revision = None
@@ -387,14 +394,18 @@ def run_sync(
         raise RuntimeError(msg)
 
     new_state = SyncState(
-        last_successful_sync=changes["meta"]["generated_at"],
+        # Local comparison is not a source observation and cannot advance its cursor.
+        last_successful_sync=previous_state.last_successful_sync,
         last_manifest_sha256=manifest_sha256,
         record_count=int(manifest["meta"]["record_count"]),
     )
     write_sync_state(state_path, new_state)
     return {
         "since": since,
-        "generated_at": new_state.last_successful_sync,
+        "generated_at": changes["meta"]["generated_at"],
+        "manifest_generated_at": manifest["meta"]["generated_at"],
+        "observation_scope": "synthetic" if dry_run else "local_diff",
+        "source_discovery_performed": False,
         "record_count": new_state.record_count,
         "manifest_sha256": manifest_sha256,
         "materialized_records": materialized,

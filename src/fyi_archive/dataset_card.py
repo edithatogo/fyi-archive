@@ -14,7 +14,13 @@ def render(card: str, summary: dict[str, object]) -> str:
         "",
         f"- Manifest verification: **{'verified' if summary['verified'] else 'unverified'}**",
         f"- Snapshot records: **{int(str(summary['record_count'])):,}**",
-        f"- Generated at: `{summary['generated_at']}`",
+        f"- Manifest generated at: `{summary.get('manifest_generated_at', summary['generated_at'])}`",
+        f"- Mirror checked at: `{summary['generated_at']}`",
+        *(
+            ["- Source discovery: **not performed** (local comparison only)"]
+            if summary.get("source_discovery_performed") is False
+            else []
+        ),
         f"- Manifest SHA-256: `{summary['manifest_sha256']}`",
         "",
         (

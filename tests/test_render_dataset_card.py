@@ -39,3 +39,14 @@ def test_render_fails_closed_for_incomplete_summary() -> None:
         assert error.args[0] == "verified"
     else:
         raise AssertionError("incomplete metadata must fail closed")
+
+
+def test_render_distinguishes_mirror_check_from_source_discovery() -> None:
+    summary = snapshot_summary() | {
+        "manifest_generated_at": "2026-07-01T00:00:00+00:00",
+        "source_discovery_performed": False,
+    }
+    rendered = render("# Card", summary)
+    assert "Manifest generated at: `2026-07-01T00:00:00+00:00`" in rendered
+    assert "Mirror checked at: `2026-07-21T06:00:00+00:00`" in rendered
+    assert "Source discovery: **not performed**" in rendered

@@ -74,6 +74,26 @@ def plan_pending_requeues(*, state: dict[str, Any] | None, max_batches: int) -> 
     }
 
 
+def no_dispatch_plan(
+    *, state: dict[str, Any], id_from: int, id_to: int, cap: int, active: int
+) -> dict[str, Any]:
+    """Distinguish a closed dispatch window from real worker saturation."""
+    if cap < 0 or active < 0 or active < cap:
+        raise ValueError("invalid no-dispatch capacity")
+    next_id = state_dispatch_next_id(state, id_from)
+    exhausted = next_id > id_to and not pending_batches_for_requeue(state, max_batches=1)
+    return {
+        "batches": [],
+        "planned_count": 0,
+        "complete": False,
+        "next_id": next_id,
+        "blocked_by_active_workers": cap > 0 and active >= cap,
+        "dispatch_disposition": "window_closed" if cap == 0 else "worker_capacity",
+        "legacy_range_exhausted": exhausted,
+        "active_worker_runs": active,
+    }
+
+
 def load_state(path: Path | None) -> dict[str, Any] | None:
     """Load optional controller state JSON."""
     if path is None or not path.exists():
