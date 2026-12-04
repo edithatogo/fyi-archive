@@ -55,3 +55,17 @@ manifest generation, check time, source observation and durable capture.
 - [ ] Report zero progress, closed dispatch window, real active workers,
   exhausted legacy ID range and genuine source completion separately. No
   change to the existing source-read, pacing, storage or rights authorization.
+
+### Scheduling and progress policy
+
+The legacy 20:00–05:59 Pacific/Auckland window is a local courtesy policy for
+live source dispatch, not an upstream prohibition established by this review.
+Retain it for bulk source acquisition until approved source terms, shared
+pacing, and observed server response support any change. Existing daytime
+zero dispatch and overnight cap stay unchanged. Use Pacific/Auckland civil
+time, not a fixed UTC offset. No artificial window on private/read-only Hub
+inventory, restoration, reconciliation, deterministic transformation,
+qualified offline analysis, validation or GitHub maintenance; their own
+rights, privacy, capacity and concurrency gates still apply. Separate source
+work from compute, and report the applicable blocked reason. Never restart
+source collection solely because a processing job failed.

@@ -14,7 +14,7 @@ def render(card: str, summary: dict[str, object]) -> str:
         "",
         f"- Manifest verification: **{'verified' if summary['verified'] else 'unverified'}**",
         f"- Snapshot records: **{int(str(summary['record_count'])):,}**",
-        f"- Manifest generated at: `{summary.get('manifest_generated_at', summary['generated_at'])}`",
+        f"- Manifest generated at: `{summary.get('manifest_generated_at') or 'unknown'}`",
         f"- Mirror checked at: `{summary['generated_at']}`",
         *(
             ["- Source discovery: **not performed** (local comparison only)"]

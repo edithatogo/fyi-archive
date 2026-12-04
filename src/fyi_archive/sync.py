@@ -403,7 +403,7 @@ def run_sync(
     return {
         "since": since,
         "generated_at": changes["meta"]["generated_at"],
-        "manifest_generated_at": manifest["meta"]["generated_at"],
+        "manifest_generated_at": manifest["meta"].get("generated_at"),
         "observation_scope": "synthetic" if dry_run else "local_diff",
         "source_discovery_performed": False,
         "record_count": new_state.record_count,
