@@ -85,3 +85,18 @@ def test_nz_real_backfill_uses_global_durable_range_lease() -> None:
     assert "scripts/nz_backfill_controller.py complete" in workflow
     assert "auto_batches_remaining" in workflow
     assert "max_auto_batches" not in workflow
+
+
+def test_monthly_publication_preserves_independent_hub_packages() -> None:
+    workflow = Path(".github/workflows/publish_archives.yml").read_text(encoding="utf-8")
+    start = workflow.index("commit_info = publish_folder_to_hf(")
+    end = workflow.index("print(\"hf manifest sha256\"", start)
+    assert "clean_stale=False" in workflow[start:end]
+
+
+def test_expired_backfill_artifacts_remain_a_blocking_failure() -> None:
+    workflow = Path(".github/workflows/publish_archives.yml").read_text(encoding="utf-8")
+    start = workflow.index('if [ "${#manifests[@]}" -lt 1 ]; then')
+    end = workflow.index("fi", start)
+    assert "Backfill evidence unavailable" in workflow[start:end]
+    assert "exit 1" in workflow[start:end]

@@ -78,6 +78,7 @@ on:
         type: string
 
 permissions:
+  actions: read # Read retained backfill artifacts; never infer completion from run success.
   attestations: write
   contents: read
   id-token: write
@@ -88,6 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.publish && 'zenodo-production' || '' }}
     permissions:
+      actions: read
       attestations: write
       contents: read
       id-token: write
@@ -233,7 +235,7 @@ jobs:
           done < .tmp/merged-backfill-runs.txt
           mapfile -t manifests < <(find .tmp/merged-backfill -path '*/manifests/latest_manifest.json' | sort)
           if [ "${#manifests[@]}" -lt 1 ]; then
-            echo "No merged backfill manifests were downloaded"
+            echo "::error title=Backfill evidence unavailable::No retained merged backfill manifests were downloaded. Recover verified durable handoff evidence; do not replace the existing Hub corpus."
             exit 1
           fi
           args=()
@@ -404,6 +406,8 @@ jobs:
               folder_path=publish_root,
               repo_id=repo_id,
               token=token,
+              # Preserve independently acquired immutable raw packages and evidence.
+              clean_stale=False,
           )
           print("hf manifest sha256", manifest_sha256)
           print("hf upload commit", getattr(commit_info, "oid", None))

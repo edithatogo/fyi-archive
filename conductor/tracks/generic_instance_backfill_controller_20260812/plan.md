@@ -161,3 +161,34 @@ authorization and evidence for the real case remain open.
 - [ ] Require source rights, retention, removal, threat-model, and publication
   decisions for that instance before promotion.
 - [ ] Keep capture approval separate from public archive and process publication.
+
+
+## NZ publication recovery — 2026-12-04
+
+The scheduled [HF sync](https://github.com/edithatogo/fyi-archive/actions/runs/47151587940)
+verified 33,217 indexed records with zero materialised records and no added,
+updated or removed rows. The [historical controller](https://github.com/edithatogo/fyi-archive/actions/runs/47285064146)
+reports 33,244 captured records, zero pending batches and active workers, so
+it dispatched no new work. These populations are not yet reconciled.
+The [monthly publication run](https://github.com/edithatogo/fyi-archive/actions/runs/46750506324)
+failed before any publication because no merged backfill manifests remained
+downloadable. Successful workflow metadata is not a durable input receipt.
+
+- [ ] Receive the non-destructive publication repair; monthly publication
+  must never delete independent raw package/evidence roots. Missing artifacts
+  remain a blocking failure, not an empty-success publication.
+- [ ] Reconcile 33,244 controller-reported records with the 33,217 public
+  manifest IDs; verify worker age/status and lease evidence, not a count-only
+  comparison; do not force-release active leases.
+- [ ] Recover any remaining verified merge manifests by immutable receipt.
+  If unavailable, identify exact affected ranges and prepare bounded,
+  rights-approved recovery without assuming the source can be reread.
+- [ ] Seal future merge deltas and raw package inventories into approved
+  durable storage with readback receipt before marking a batch complete.
+  Use the existing capture/package and HF mirror path; Actions artifacts
+  are temporary execution evidence. Distinguish private retention from
+  permission to publish. Never derive archive completeness from record counts.
+- [ ] Consolidate independently verified, eligible manifests against the
+  pinned public baseline, preserve identities/takedowns and refuse regressions.
+  Require count and hash reconciliation, then dry-run and explicitly qualified
+  publication. No public write or source read authorized by this entry.
