@@ -14,6 +14,7 @@ from fyi_archive.manifest import (
     assemble_manifest,
     load_request_directory_record,
     merge_manifests,
+    reconcile_additive_records,
     validate_manifest,
 )
 
@@ -250,3 +251,37 @@ def test_manifest_rejects_cross_jurisdiction_record() -> None:
         assert "jurisdiction" in str(error)
     else:
         raise AssertionError("cross-jurisdiction record was accepted")
+
+
+def test_additive_reconciliation_preserves_baseline_and_rejects_conflicts(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline.json"
+    delta = tmp_path / "delta.json"
+    first: dict[str, object] = {"request_id": 1, "content_sha256": "a" * 64}
+    second: dict[str, object] = {"request_id": 2, "content_sha256": "b" * 64}
+    third: dict[str, object] = {"request_id": 3, "content_sha256": "c" * 64}
+
+    def write(
+        path: Path, records: list[dict[str, object]], source: str = "https://fyi.org.nz/"
+    ) -> None:
+        path.write_text(
+            json.dumps({
+                "meta": {"source": source, "record_count": len(records)},
+                "requests": records,
+            }),
+            encoding="utf-8",
+        )
+
+    write(baseline, [first, second])
+    write(delta, [second, third])
+    assert reconcile_additive_records(
+        [baseline, delta], instance_id="nz-fyi", jurisdiction=None
+    ) == [first, second, third]
+    write(delta, [second | {"content_sha256": "d" * 64}])
+    with pytest.raises(ValueError, match="conflicting"):
+        reconcile_additive_records([baseline, delta], instance_id="nz-fyi", jurisdiction=None)
+    write(delta, [third, third])
+    with pytest.raises(ValueError, match="duplicate"):
+        reconcile_additive_records([baseline, delta], instance_id="nz-fyi", jurisdiction=None)
+    write(delta, [third | {"state": "dry-run"}])
+    with pytest.raises(ValueError, match="synthetic"):
+        reconcile_additive_records([baseline, delta], instance_id="nz-fyi", jurisdiction=None)
