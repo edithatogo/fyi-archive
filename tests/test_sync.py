@@ -350,3 +350,18 @@ def test_live_sync_refuses_to_drop_unmaterialized_hub_identities(
             hf_token="fictional-token",
         )
     assert not paths["state_path"].exists()
+
+
+def test_local_sync_rejects_missing_manifest_count_before_credit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = sync_paths(tmp_path)
+    paths["manifest_path"].parent.mkdir(parents=True)
+    paths["manifest_path"].write_text('{"meta":{},"requests":[]}', encoding="utf-8")
+    monkeypatch.setattr(
+        "fyi_archive.sync.run_fyi_cli_diff",
+        lambda **_: write_changes(paths["changes_path"]),
+    )
+    with pytest.raises(ValueError, match="record count"):
+        run_sync(**paths, fyi_cli_version="1.0.0", dry_run=False)
+    assert not paths["state_path"].exists()

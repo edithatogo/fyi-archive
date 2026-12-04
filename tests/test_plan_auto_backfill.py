@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 MODULE_PATH = Path(__file__).parents[1] / "scripts" / "plan_auto_backfill.py"
 SPEC = importlib.util.spec_from_file_location("plan_auto_backfill", MODULE_PATH)
 if SPEC is None or SPEC.loader is None:
@@ -136,3 +138,10 @@ def test_no_dispatch_plan_distinguishes_closed_window_from_workers() -> None:
     assert busy["dispatch_disposition"] == "worker_capacity"
     assert busy["blocked_by_active_workers"] is True
     assert busy["legacy_range_exhausted"] is False
+
+
+def test_no_dispatch_plan_rejects_inconsistent_capacity() -> None:
+    with pytest.raises(ValueError, match="zero available slots"):
+        plan_auto_backfill.no_dispatch_plan(
+            state={"next_id": 1}, id_from=1, id_to=10, cap=1, active=0
+        )

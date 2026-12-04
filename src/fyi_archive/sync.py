@@ -364,7 +364,15 @@ def run_sync(
             jurisdiction=jurisdiction,
         )
     manifest_sha256 = sha256_file(manifest_path)
-    current_ids = {int(row["request_id"]) for row in manifest["requests"]}
+    records = manifest.get("requests")
+    meta = manifest.get("meta")
+    if not isinstance(records, list) or not isinstance(meta, dict):
+        raise ValueError("sync manifest requires records and metadata")
+    if type(meta.get("record_count")) is not int or meta["record_count"] != len(records):
+        raise ValueError("sync manifest record count mismatch")
+    current_ids = {int(row["request_id"]) for row in records}
+    if len(current_ids) != len(records):
+        raise ValueError("duplicate sync manifest request identities")
     if not dry_run and hf_repo_id is not None and not previous_ids <= current_ids:
         raise RuntimeError("Local diff would drop existing Hub request identities")
 

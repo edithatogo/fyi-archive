@@ -78,8 +78,10 @@ def no_dispatch_plan(
     *, state: dict[str, Any], id_from: int, id_to: int, cap: int, active: int
 ) -> dict[str, Any]:
     """Distinguish a closed dispatch window from real worker saturation."""
-    if cap < 0 or active < 0 or active < cap:
+    if cap < 0 or active < 0:
         raise ValueError("invalid no-dispatch capacity")
+    if active < cap:
+        raise ValueError("no-dispatch plan requires zero available slots")
     next_id = state_dispatch_next_id(state, id_from)
     exhausted = next_id > id_to and not pending_batches_for_requeue(state, max_batches=1)
     return {
