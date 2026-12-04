@@ -55,7 +55,8 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
+    environment: nz-live-capture
     env:
       SOURCE_RUN_ID: ${{ inputs.source_run_id }}
       START_OFFSET: ${{ inputs.start_offset }}
@@ -65,6 +66,8 @@ jobs:
       AUTO_CONTINUE: ${{ inputs.auto_continue }}
       AUTO_BATCHES_REMAINING: ${{ inputs.auto_batches_remaining }}
       STATE_LABEL: ${{ inputs.state_label }}
+      AUTONOMOUS_NZ_CAPTURE_ENABLED: ${{ vars.AUTONOMOUS_NZ_CAPTURE_ENABLED || 'false' }}
+      NZ_CAPTURE_SCOPE_JSON: ${{ vars.NZ_CAPTURE_SCOPE_JSON }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -92,106 +95,106 @@ jobs:
           test "$MIN_INTERVAL" -ge 1
           test "$AUTO_BATCHES_REMAINING" -ge 0 && test "$AUTO_BATCHES_REMAINING" -le 9
           echo "END_OFFSET=$((START_OFFSET + BATCH_SIZE))" >> "$GITHUB_ENV"
+      - name: Validate approved source and private storage scope
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$AUTONOMOUS_NZ_CAPTURE_ENABLED" = true
+          umask 077
+          uv run python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          from datetime import UTC, datetime
+          from zoneinfo import ZoneInfo
+          from huggingface_hub import HfApi
+          from scripts.preserve_nz_raw_batch import require_private_raw_dataset
+
+          scope = json.loads(os.environ["NZ_CAPTURE_SCOPE_JSON"])
+          expected = {
+              "schema", "source_run_id", "queue_storage_revision", "queue_package_sha256",
+              "manifest_revision", "queue_sha256", "raw_repo_id", "max_end_offset",
+              "expires_at", "authorization_sha256",
+          }
+          if set(scope) != expected or scope["schema"] != "fyi-archive.nz-bound-capture-scope.v1":
+              raise SystemExit("invalid capture scope")
+          if scope["source_run_id"] != os.environ["SOURCE_RUN_ID"]:
+              raise SystemExit("source run not approved")
+          for name in ("queue_storage_revision", "manifest_revision"):
+              if not re.fullmatch(r"[a-f0-9]{40}", scope[name]):
+                  raise SystemExit("invalid immutable revision")
+          for name in ("queue_package_sha256", "queue_sha256", "authorization_sha256"):
+              if not re.fullmatch(r"[a-f0-9]{64}", scope[name]):
+                  raise SystemExit("invalid scope digest")
+          expires = datetime.fromisoformat(scope["expires_at"])
+          if expires.tzinfo is None or expires <= datetime.now(UTC):
+              raise SystemExit("capture scope expired")
+          if type(scope["max_end_offset"]) is not int or int(os.environ["END_OFFSET"]) > scope["max_end_offset"]:
+              raise SystemExit("range exceeds approved scope")
+          hour = datetime.now(ZoneInfo("Pacific/Auckland")).hour
+          if 6 <= hour < 20:
+              raise SystemExit("live source dispatch window closed")
+          require_private_raw_dataset(HfApi(token=os.environ["HF_TOKEN"]), scope["raw_repo_id"])
+          pairs = {
+              "NZ_QUEUE_STORAGE_REVISION": scope["queue_storage_revision"],
+              "NZ_QUEUE_PACKAGE_SHA256": scope["queue_package_sha256"],
+              "NZ_MANIFEST_REVISION": scope["manifest_revision"],
+              "NZ_QUEUE_SHA256": scope["queue_sha256"],
+              "HF_NZ_RAW_REPO_ID": scope["raw_repo_id"],
+              "NZ_CAPTURE_SCOPE_SHA256": hashlib.sha256(
+                  os.environ["NZ_CAPTURE_SCOPE_JSON"].encode()
+              ).hexdigest(),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              for key, value in pairs.items():
+                  output.write(f"{key}={value}\n")
+          PY
       - name: Reserve non-overlapping NZ range
         id: reserve
         env:
           GH_TOKEN: ${{ github.token }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
+          umask 077
           mkdir -p .tmp
-          issue_number="$(gh issue list --repo "$REPO" --label "$STATE_LABEL" --state open --limit 1 --json number --jq '.[0].number // ""')"
-          test -n "$issue_number" || { echo "No open NZ range-controller issue found"; exit 1; }
+          issues="$(gh issue list --repo "$REPO" --label "$STATE_LABEL" --state open --limit 2 --json number)"
+          test "$(jq 'length' <<<"$issues")" -eq 1
+          issue_number="$(jq -r '.[0].number' <<<"$issues")"
           echo "$issue_number" > .tmp/nz-state-issue-number.txt
           gh issue view "$issue_number" --repo "$REPO" --json body --jq .body > .tmp/nz-state-body.json
+          uv run python - <<'PY'
+          import os
+          from pathlib import Path
+          from fyi_archive.backfill_state_codec import decode_state
+
+          state = decode_state(Path(".tmp/nz-state-body.json").read_text())
+          if state.get("queue_sha256") != os.environ["NZ_QUEUE_SHA256"]:
+              raise SystemExit("fresh digest-bound controller state required")
+          PY
           uv run python scripts/nz_backfill_controller.py reserve \
             --body .tmp/nz-state-body.json \
             --output .tmp/nz-state-body.reserved.json \
             --start-offset "$START_OFFSET" \
             --batch-size "$BATCH_SIZE" \
-            --run-id "$RUN_ID"
+            --run-id "$RUN_ID" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --queue-storage-revision "$NZ_QUEUE_STORAGE_REVISION" \
+            --queue-package-sha256 "$NZ_QUEUE_PACKAGE_SHA256" \
+            --manifest-revision "$NZ_MANIFEST_REVISION" \
+            --selected-output .tmp/batch_requests.jsonl
           gh issue edit "$issue_number" --repo "$REPO" --body-file .tmp/nz-state-body.reserved.json
-      - name: Download complete source evidence
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: nz-historical-source-index-${{ inputs.source_run_id }}
-          path: .tmp/source
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.source_run_id }}
-      - name: Build and slice canonical reconciled queue
-        run: |
-          set -euo pipefail
-          evidence=.tmp/source/nz-historical-source-inputs/internet_archive_retrieval.json
-          index=.tmp/source/nz-historical-source-index.json
-          test -s "$evidence" && test -s "$index"
-          jq -e '.retrieval_status == "complete" and .pagination_complete == true' "$evidence" >/dev/null
-          uv run python scripts/build_reconciled_backfill_queue.py \
-            --source-index "$index" \
-            --retrieval-evidence "$evidence" \
-            --captured-manifest .tmp/source/nz-historical-source-inputs/latest_manifest.json \
-            --output .tmp/reconciled_requests.jsonl
-          uv run python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          source = Path(".tmp/reconciled_requests.jsonl")
-          rows = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines() if line]
-          manifest = json.loads(
-              Path(".tmp/source/nz-historical-source-inputs/latest_manifest.json").read_text(
-                  encoding="utf-8"
-              )
-          )
-          manifest_count = manifest.get("meta", {}).get("record_count")
-          manifest_live_count = sum(
-              request.get("state") != "dry-run"
-              for request in manifest.get("requests", [])
-              if isinstance(request, dict)
-          )
-          if not isinstance(manifest_count, int) or manifest_count < 1 or manifest_live_count < 1:
-              raise SystemExit("source manifest is missing a positive record_count")
-          if len(rows) != manifest_live_count:
-              raise SystemExit(
-                  "reconciled queue does not match live captured manifest: "
-                  f"queue={len(rows)} manifest_live={manifest_live_count} "
-                  f"manifest_total={manifest_count}"
-              )
-          start = int(os.environ["START_OFFSET"])
-          end = start + int(os.environ["BATCH_SIZE"])
-          selected = rows[start:end]
-          if len(selected) != int(os.environ["BATCH_SIZE"]):
-              raise SystemExit(f"requested batch exceeds queue: {start}:{end} of {len(rows)}")
-          Path(".tmp/batch_requests.jsonl").write_text(
-              "".join(json.dumps(row, sort_keys=True) + "\n" for row in selected),
-              encoding="utf-8",
-          )
-          print(json.dumps({
-              "queue_count": len(rows),
-              "manifest_count": manifest_count,
-              "manifest_live_count": manifest_live_count,
-              "start": start,
-              "selected": len(selected),
-          }))
-          PY
-      - name: Preflight live source health
-        run: |
-          set -euo pipefail
-          test -s .tmp/batch_requests.jsonl
-          request_url="$(jq -sr 'map(select(.source_url != null) | .source_url) | first // empty' .tmp/batch_requests.jsonl)"
-          test -n "$request_url" && test "$request_url" != "null"
-          curl_exit=0
-          status="$(curl --location --silent --show-error --output /dev/null \
-            --write-out '%{http_code}' --connect-timeout 10 --max-time 30 \
-            --retry 2 --retry-delay 2 --retry-all-errors "$request_url")" || curl_exit=$?
-          jq -n --arg url "$request_url" --arg status "$status" --arg exit "$curl_exit" \
-            '{checked_url:$url,http_status:(if ($status|test("^[0-9]{3}$")) then ($status|tonumber) else null end),curl_exit:($exit|tonumber),healthy:(($exit|tonumber)==0 and ($status|test("^[23][0-9][0-9]$")))}' \
-            > .tmp/source-health.json
-          test "$curl_exit" -eq 0 && [[ "$status" =~ ^[23][0-9][0-9]$ ]]
       - name: Capture real requests with fyi-cli
         run: |
           set -euo pipefail
+          umask 077
           mkdir -p data/_state data/raw/requests data/derived/requests dist
+          uv run python -c 'from datetime import datetime; from zoneinfo import ZoneInfo; assert not 6 <= datetime.now(ZoneInfo("Pacific/Auckland")).hour < 20'
           capture_timeout=$((MAX_RUNTIME_MINUTES * 60))
           timeout --signal=TERM --kill-after=30s "${capture_timeout}s" \
             uv run fyi-archive seed run \
@@ -205,12 +208,13 @@ jobs:
             --max-runtime-minutes "$MAX_RUNTIME_MINUTES" \
             --min-interval "$MIN_INTERVAL" \
             --concurrency 1 \
-            --continue-on-error
+            --continue-on-error > "$RUNNER_TEMP/nz-capture.log" 2>&1
           test -s data/_state/ledger.jsonl
           ! grep -q '"status": "failed"' data/_state/ledger.jsonl
       - name: Build live manifest and process sidecars
         run: |
           set -euo pipefail
+          exec > "$RUNNER_TEMP/nz-projection.log" 2>&1
           uv run fyi-archive manifest build \
             --instance nz-fyi \
             --derived-dir data/raw/requests \
@@ -268,31 +272,15 @@ jobs:
               json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
           )
           PY
-      - name: Upload verified batch
-        id: raw_artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: nz-real-backfill-range-${{ inputs.start_offset }}-${{ env.END_OFFSET }}-${{ github.run_id }}
-          retention-days: 90
-          if-no-files-found: error
-          path: |
-            data/
-            dist/site_snapshots/
-            raw-package-manifest.json
-            manifests/latest_manifest.json
-            manifests/latest_manifest.parquet
-            dist/process-events/
-            dist/nz-real-backfill-evidence.json
-      - name: Restore retained batch in a clean directory
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ steps.raw_artifact.outputs.artifact-id }}
-          merge-multiple: true
-          path: .tmp/retained-raw-batch
-      - name: Verify retained original bytes before queue credit
+      - name: Preserve verified raw batch and check exact private readback
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          uv run python scripts/verify_raw_batch.py verify \
-            --root .tmp/retained-raw-batch --manifest raw-package-manifest.json
+          set -euo pipefail
+          umask 077
+          uv run python scripts/preserve_nz_raw_batch.py \
+            --selected .tmp/batch_requests.jsonl \
+            --output .tmp/nz-durable-receipt.json
       - name: Complete durable NZ range receipt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -305,56 +293,26 @@ jobs:
           uv run python scripts/nz_backfill_controller.py complete \
             --body .tmp/nz-state-body.current.json \
             --output .tmp/nz-state-body.completed.json \
-            --receipt dist/nz-real-backfill-evidence.json \
+            --receipt .tmp/nz-durable-receipt.json \
             --run-id "$RUN_ID"
           gh issue edit "$issue_number" --repo "$REPO" --body-file .tmp/nz-state-body.completed.json
-      - name: Retain failed capture ledger for requeue
-        id: failure_artifact
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: nz-real-backfill-failures-${{ inputs.start_offset }}-${{ github.run_id }}
-          retention-days: 90
-          # Preserve the originating failure when a pre-capture guard trips before files exist.
-          if-no-files-found: warn
-          path: |
-            .tmp/batch_requests.jsonl
-            .tmp/source-health.json
-            data/_state/ledger.jsonl
-      - name: Release failed lease with retained evidence
-        if: >-
-          ${{ failure() && steps.reserve.outcome == 'success' &&
-              steps.failure_artifact.outcome == 'success' &&
-              steps.failure_artifact.outputs.artifact-id != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          ARTIFACT_URL: ${{ steps.failure_artifact.outputs.artifact-url }}
-          ARTIFACT_DIGEST: ${{ steps.failure_artifact.outputs.artifact-digest }}
+      - name: Retain sanitized failed-range marker
+        if: failure() && steps.reserve.outcome == 'success'
         run: |
           set -euo pipefail
-          issue_number="$(cat .tmp/nz-state-issue-number.txt)"
-          gh issue view "$issue_number" --repo "$REPO" --json body --jq .body > .tmp/nz-state-body.failed.json
-          jq -n \
-            --argjson start_offset "$START_OFFSET" \
-            --argjson batch_size "$BATCH_SIZE" \
-            --arg artifact_url "$ARTIFACT_URL" \
-            --arg artifact_digest "$ARTIFACT_DIGEST" \
-            '{
-              schema: "fyi-archive.nz-real-backfill-failure.v1",
-              start_offset: $start_offset,
-              batch_size: $batch_size,
-              workflow_conclusion: "failure",
-              artifact_url: $artifact_url,
-              artifact_digest: $artifact_digest
-            }' > .tmp/nz-failure-receipt.json
-          uv run python scripts/nz_backfill_controller.py abandon \
-            --body .tmp/nz-state-body.failed.json \
-            --output .tmp/nz-state-body.released.json \
-            --receipt .tmp/nz-failure-receipt.json \
-            --run-id "$RUN_ID"
-          gh issue edit "$issue_number" --repo "$REPO" --body-file .tmp/nz-state-body.released.json
+          mkdir -p .tmp
+          jq -n --argjson start "$START_OFFSET" --argjson size "$BATCH_SIZE" \
+            --arg run "$GITHUB_RUN_ID" \
+            '{start_offset:$start,batch_size:$size,run_id:$run,lease_held:true,workflow_conclusion:"failure"}' \
+            > .tmp/nz-failed-range-marker.json
+      - name: Upload sanitized failed-range marker
+        if: failure() && steps.reserve.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nz-bound-failure-${{ github.run_id }}
+          path: .tmp/nz-failed-range-marker.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Dispatch next verified batch
         if: ${{ success() && inputs.auto_continue == true && inputs.auto_batches_remaining != '0' }}
         env:
@@ -362,12 +320,17 @@ jobs:
         run: |
           set -euo pipefail
           next_offset="$(uv run python scripts/nz_backfill_controller.py next --body .tmp/nz-state-body.completed.json)"
+          uv run python -c 'from datetime import datetime; from zoneinfo import ZoneInfo; assert not 6 <= datetime.now(ZoneInfo("Pacific/Auckland")).hour < 20' || exit 0
+          cap="$(jq -r .max_end_offset <<<"$NZ_CAPTURE_SCOPE_JSON")"
+          if [ "$next_offset" -ge "$cap" ]; then exit 0; fi
+          next_size=$((cap-next_offset))
+          if [ "$next_size" -gt "$BATCH_SIZE" ]; then next_size="$BATCH_SIZE"; fi
           remaining=$((AUTO_BATCHES_REMAINING - 1))
           gh workflow run nz_real_backfill_batch.yml \
             --repo "$GITHUB_REPOSITORY" \
             -f source_run_id="$SOURCE_RUN_ID" \
             -f start_offset="$next_offset" \
-            -f batch_size="$BATCH_SIZE" \
+            -f batch_size="$next_size" \
             -f max_runtime_minutes="$MAX_RUNTIME_MINUTES" \
             -f min_interval="$MIN_INTERVAL" \
             -f auto_continue=true \

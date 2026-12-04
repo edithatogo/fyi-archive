@@ -37,6 +37,7 @@ def main() -> None:
     parser.add_argument("--queue-storage-revision")
     parser.add_argument("--manifest-revision")
     parser.add_argument("--source-run-id")
+    parser.add_argument("--selected-output", type=Path)
     args = parser.parse_args()
 
     state = decode_state(args.state_file.read_text(encoding="utf-8"))
@@ -45,6 +46,7 @@ def main() -> None:
         return
     if args.output is None or args.run_id is None:
         parser.error("--output and --run-id are required for state updates")
+    selected = None
     if args.action == "reserve":
         if args.start_offset is None or args.batch_size is None:
             parser.error("--start-offset and --batch-size are required to reserve")
@@ -82,6 +84,9 @@ def main() -> None:
                 )
             if len(rows) != state["queue_count"]:
                 raise ValueError("verified queue count differs from controller state")
+            selected = rows[args.start_offset : args.start_offset + args.batch_size]
+            if len(selected) != args.batch_size:
+                raise ValueError("selected range differs from requested batch")
             queue_digest = checked["queue_sha256"]
             if not isinstance(queue_digest, str):
                 raise ValueError("verified queue digest missing")
@@ -104,6 +109,11 @@ def main() -> None:
             parser.error("--receipt is required to abandon")
         receipt = json.loads(args.receipt.read_text(encoding="utf-8"))
         updated = abandon_range(state, run_id=args.run_id, receipt=receipt)
+    if args.selected_output is not None:
+        if selected is None or args.selected_output.resolve() == args.output.resolve():
+            parser.error("selected output requires a bound reservation and separate path")
+        with args.selected_output.open("x", encoding="utf-8") as output:
+            output.writelines(json.dumps(row, sort_keys=True) + "\n" for row in selected)
     args.output.write_text(state_body_from_state(updated), encoding="utf-8")
 
 

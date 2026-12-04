@@ -14,8 +14,11 @@ from zipfile import ZIP_STORED, ZipFile
 
 from huggingface_hub import HfApi, hf_hub_download
 
-from fyi_archive.raw_batch_retention import MAX_RAW_BYTES, MAX_RAW_FILES, verify_raw_inventory
 from fyi_archive.publish.hf_publish import sha256_file
+from fyi_archive.raw_batch_retention import MAX_RAW_BYTES, MAX_RAW_FILES, verify_raw_inventory
+
+
+INDEX_DATASET = "edithatogo/fyi-archive-nz-private-evidence"
 
 SIDECARS = (
     "raw-package-manifest.json",
@@ -120,6 +123,19 @@ def restore_and_verify(package: Path, destination: Path, *, selected: Path) -> d
         return build_package(destination, Path(directory) / "verified.zip", selected=selected)
 
 
+def require_private_raw_dataset(api: HfApi, repo_id: str) -> Any:
+    """Do not treat the checkpoint dataset as a raw-content destination."""
+    if (
+        not re.fullmatch(r"edithatogo/[A-Za-z0-9_.-]+", repo_id)
+        or repo_id in {INDEX_DATASET, "edithatogo/fyi-archive-nz"}
+    ):
+        raise ValueError("separate approved private NZ raw dataset required")
+    info = api.dataset_info(repo_id)
+    if info.id != repo_id or info.private is not True:
+        raise ValueError("raw storage must be the approved private dataset")
+    return info
+
+
 def preserve(
     root: Path,
     *,
@@ -136,9 +152,7 @@ def preserve(
     if not all(re.fullmatch(r"[a-f0-9]{64}", digest) for digest in (queue_digest, scope_digest)):
         raise ValueError("queue and scope digests required")
     api = HfApi(token=token)
-    info = api.dataset_info(repo_id)
-    if info.id != repo_id or info.private is not True:
-        raise ValueError("raw storage must be the approved private dataset")
+    info = require_private_raw_dataset(api, repo_id)
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         package = temp / "batch.zip"

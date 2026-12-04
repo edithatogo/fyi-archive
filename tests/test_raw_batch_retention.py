@@ -111,13 +111,13 @@ def test_workflow_restores_raw_before_crediting_progress() -> None:
         Path(__file__).parents[1] / ".github/workflows/nz_real_backfill_batch.yml"
     ).read_text(encoding="utf-8")
     assert "verify_raw_batch.py build" in workflow
-    assert "verify_raw_batch.py verify" in workflow
-    assert workflow.index("verify_raw_batch.py verify") < workflow.index(
+    assert "preserve_nz_raw_batch.py" in workflow
+    assert workflow.index("preserve_nz_raw_batch.py") < workflow.index(
         "- name: Complete durable NZ range receipt"
     )
-    assert "data/\n            dist/site_snapshots/" in workflow
+    assert "data/\n            dist/site_snapshots/" not in workflow
     assert "raw_package_manifest_sha256" in workflow
-    assert "merge-multiple: true" in workflow
+    assert "--receipt .tmp/nz-durable-receipt.json" in workflow
     assert "--fyi-cli-version 1.2.0" not in workflow
 
 
@@ -203,8 +203,8 @@ def test_post_capture_failures_have_retained_diagnostics_before_lease_release() 
     ).read_text()
     assert (
         workflow.index("- name: Complete durable NZ range receipt")
-        < workflow.index("- name: Retain failed capture ledger for requeue")
-        < workflow.index("- name: Release failed lease with retained evidence")
+        < workflow.index("- name: Retain sanitized failed-range marker")
+        < workflow.index("- name: Upload sanitized failed-range marker")
     )
 
 

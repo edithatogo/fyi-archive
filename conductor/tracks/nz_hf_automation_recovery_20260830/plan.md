@@ -63,3 +63,24 @@
 - [ ] Integrate receiving and retention into the actual worker and keep
   original bytes out of public Actions artifacts. Preserve the legacy monitor
   disabled; retain failed leases for exact recovery rather than recapture.
+
+
+### Worker integration candidate
+
+The existing manual real-backfill worker is proposed to accept only a fresh
+digest-bound controller, verify a sealed private queue and slice the exact
+selected records before persisting a lease. The old raw GitHub artifact
+handoff and redundant curl source probe are removed from this path.
+Activation requires an independently approved NZ source/raw-storage scope,
+a configured `nz-live-capture` environment and `AUTONOMOUS_NZ_CAPTURE_ENABLED`.
+The owner-controlled `NZ_CAPTURE_SCOPE_JSON` binds schema
+`fyi-archive.nz-bound-capture-scope.v1`, source run, queue storage revision,
+queue package and queue digests, manifest revision, separate existing private
+raw repository, maximum end offset, expiry and authorization digest.
+These fields record an authorization boundary; they do not grant rights.
+The current checkpoint/queue dataset is not the raw destination.
+The worker verifies private readback and original inventory before credit,
+and leaves failed leases held with sanitized failure markers. No raw objects
+are uploaded to public Actions artifacts. Keep monitor disabled until its
+dispatch and recovery contract is separately reconciled. Scope remains
+unconfigured and no live work is authorized by this candidate.
