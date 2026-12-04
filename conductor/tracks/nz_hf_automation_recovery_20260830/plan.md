@@ -47,3 +47,19 @@
   construction, restoration, verification, reconciliation and approved
   offline analysis are not subject to that window. No changes to the
   disabled source monitor, live limits, rights or external storage scope.
+
+
+## Durable private raw handoff — 2026-12-04
+
+- [ ] Receive bound queue verification #469. Add a small stored ZIP handoff
+  using the existing original-byte inventory verifier, selected-request ID
+  equality and sidecar digests. Require immutable private storage revision,
+  readback byte equality and restoration verification before credit. This
+  tranche is candidate code and fictional tests only.
+- [ ] Qualify explicit NZ source/read and private raw-content destination
+  scope before enabling the worker. Do not infer raw-content permission from
+  the separate private source-index dataset. Configure a scoped storage
+  credential and owner-controlled scope; no new credentials in git or logs.
+- [ ] Integrate receiving and retention into the actual worker and keep
+  original bytes out of public Actions artifacts. Preserve the legacy monitor
+  disabled; retain failed leases for exact recovery rather than recapture.

@@ -12,6 +12,7 @@ from warcio.statusandheaders import StatusAndHeaders
 from warcio.warcwriter import WARCWriter
 
 from fyi_archive.raw_batch_retention import build_raw_inventory, verify_raw_inventory
+from scripts import preserve_nz_raw_batch
 
 
 def make_capture(
@@ -222,3 +223,39 @@ def test_complete_attachment_census_does_not_infer_country_completeness(tmp_path
     assert inventory["attachment_census"][0]["missing_count"] == 0
     assert inventory["attachment_census"][0]["scope"] == "pinned_adapter_discovery"
     verify_raw_inventory(tmp_path, inventory)
+
+
+def test_private_raw_batch_reconstructs_original_bytes_and_rejects_wrong_ids(tmp_path: Path) -> None:
+    root = tmp_path / "capture"
+    make_capture(root)
+    inventory = build_raw_inventory(root, expected_requests=1)
+    (root / "raw-package-manifest.json").write_text(json.dumps(inventory), encoding="utf-8")
+    (root / "manifests").mkdir()
+    (root / "manifests/latest_manifest.json").write_text(
+        '{"requests":[{"request_id":1}]}', encoding="utf-8"
+    )
+    (root / "manifests/latest_manifest.parquet").write_bytes(b"fictional parquet")
+    (root / "dist/process-events").mkdir(parents=True)
+    (root / "dist/process-events/events.jsonl").write_text("{}\n", encoding="utf-8")
+    (root / "dist/process-events/attachments.jsonl").write_text("", encoding="utf-8")
+    evidence: dict[str, object] = {"batch_size": 1}
+    for key, relative in (
+        ("raw_package_manifest_sha256", "raw-package-manifest.json"),
+        ("manifest_sha256", "manifests/latest_manifest.json"),
+        ("events_sha256", "dist/process-events/events.jsonl"),
+        ("attachments_sha256", "dist/process-events/attachments.jsonl"),
+    ):
+        evidence[key] = hashlib.sha256((root / relative).read_bytes()).hexdigest()
+    (root / "dist/nz-real-backfill-evidence.json").write_text(
+        json.dumps(evidence), encoding="utf-8"
+    )
+    selected = tmp_path / "selected.jsonl"
+    selected.write_text('{"request_id":1}\n', encoding="utf-8")
+    package = tmp_path / "batch.zip"
+    assert preserve_nz_raw_batch.build_package(root, package, selected=selected) == evidence
+    assert preserve_nz_raw_batch.restore_and_verify(
+        package, tmp_path / "restore", selected=selected
+    ) == evidence
+    selected.write_text('{"request_id":2}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="identities"):
+        preserve_nz_raw_batch.build_package(root, tmp_path / "bad.zip", selected=selected)
