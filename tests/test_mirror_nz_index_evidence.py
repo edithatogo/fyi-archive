@@ -145,3 +145,39 @@ def test_entrypoint_rejects_non_runner_before_opening_any_file(tmp_path: Path, m
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     with pytest.raises(SystemExit, match="GitHub Actions"):
         mirror.main()
+
+
+def test_receive_queue_reads_only_exact_private_revision(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "queue.zip"
+    source.write_bytes(b"fixture")
+    digest = hashlib.sha256(b"fixture").hexdigest()
+    revision = "a" * 40
+    observed = {}
+
+    class FakeApi:
+        def __init__(self, token):
+            pass
+
+        def dataset_info(self, dataset, revision):
+            return SimpleNamespace(id=dataset, private=True, sha=revision)
+
+    def download(**kwargs):
+        observed.update(kwargs)
+        return str(source)
+
+    monkeypatch.setattr(mirror, "HfApi", FakeApi)
+    monkeypatch.setattr(mirror, "hf_hub_download", download)
+    assert mirror.receive_queue(
+        "456", digest, revision, "fictional-token", tmp_path
+    ) == source
+    assert observed["revision"] == revision
+    assert observed["filename"] == f"nz-backfill-queue/456/{digest}.zip"
+    monkeypatch.setattr(
+        FakeApi,
+        "dataset_info",
+        lambda self, dataset, revision: SimpleNamespace(id=dataset, private=False, sha=revision),
+    )
+    with pytest.raises(ValueError, match="private dataset"):
+        mirror.receive_queue("456", digest, revision, "fictional-token", tmp_path)
+    with pytest.raises(ValueError, match="immutable"):
+        mirror.receive_queue("456", digest, "main", "fictional-token", tmp_path)

@@ -97,6 +97,33 @@ def mirror(
     return remote_path
 
 
+def receive_queue(run_id: str, digest: str, revision: str, token: str, temp: Path) -> Path:
+    """Read a sealed queue from the existing private dataset at an exact revision."""
+    if not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("source run ID must be numeric")
+    if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("immutable revision and digest required")
+    api = HfApi(token=token)
+    info = api.dataset_info(DATASET, revision=revision)
+    if info.id != DATASET or info.private is not True or info.sha != revision:
+        raise ValueError("source must be the expected private dataset revision")
+    remote_path = f"nz-backfill-queue/{run_id}/{digest}.zip"
+    downloaded = Path(
+        hf_hub_download(
+            repo_id=DATASET,
+            repo_type="dataset",
+            filename=remote_path,
+            revision=revision,
+            token=token,
+            local_dir=temp,
+            force_download=True,
+        )
+    )
+    if sha256_file(downloaded) != digest:
+        raise ValueError("queue package SHA-256 mismatch")
+    return downloaded
+
+
 def main() -> None:
     """Run only inside the GitHub-hosted transfer job."""
     if len(sys.argv) != 2 or not re.fullmatch(r"[0-9]+", sys.argv[1]):
