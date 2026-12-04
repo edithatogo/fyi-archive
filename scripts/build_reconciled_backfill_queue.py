@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlparse
+from zipfile import ZipFile, ZipInfo
 
 
 def request_slug(url: object) -> str:
@@ -133,6 +136,74 @@ def build_queue(
     if not queue:
         raise ValueError("completed source inventory has no canonical request URLs")
     return [queue[key] for key in sorted(queue)]
+
+
+def prepare_queue_package(
+    *,
+    raw_cdx: Path,
+    source_index: Path,
+    retrieval_evidence: Path,
+    captured_manifest: Path,
+    manifest_revision: str,
+    manifest_sha256: str,
+    source_run_id: str,
+    implementation_revision: str,
+    output: Path,
+) -> dict[str, object]:
+    """Seal a completed, pinned index and manifest into a private queue candidate."""
+    if not re.fullmatch(r"[0-9]+", source_run_id):
+        raise ValueError("source run ID must be numeric")
+    for revision in (manifest_revision, implementation_revision):
+        if not re.fullmatch(r"[a-f0-9]{40}", revision):
+            raise ValueError("exact commit revision required")
+    retrieval_bytes = retrieval_evidence.read_bytes()
+    retrieval = json.loads(retrieval_bytes)
+    if retrieval.get("retrieval_status") != "complete" or not retrieval.get("pagination_complete"):
+        raise ValueError("reconciled source inventory is incomplete")
+    with raw_cdx.open("rb") as source:
+        raw_digest = hashlib.file_digest(source, "sha256").hexdigest()
+    if raw_digest != retrieval.get("response_sha256"):
+        raise ValueError("CDX SHA-256 mismatch")
+    manifest_bytes = captured_manifest.read_bytes()
+    if hashlib.sha256(manifest_bytes).hexdigest() != manifest_sha256:
+        raise ValueError("manifest SHA-256 mismatch")
+    index_bytes = source_index.read_bytes()
+    index = json.loads(index_bytes)
+    manifest = json.loads(manifest_bytes)
+    queue = build_queue(index, retrieval, manifest)
+    requests = manifest["requests"]
+    expected_count = sum(
+        isinstance(row, dict) and row.get("state") != "dry-run" for row in requests
+    )
+    if expected_count != len(queue):
+        raise ValueError("queue count differs from eligible manifest")
+    manifest_slugs = {str(row["url_title"]) for row in queue}
+    archive_only = set(_archive_candidates(index)) - manifest_slugs
+    queue_bytes = "".join(json.dumps(row, sort_keys=True) + "\n" for row in queue).encode()
+    receipt = {
+        "schema": "fyi-archive.nz-backfill-queue-receipt.v1",
+        "source_run_id": source_run_id,
+        "implementation_revision": implementation_revision,
+        "manifest_revision": manifest_revision,
+        "manifest_sha256": manifest_sha256,
+        "raw_cdx_sha256": raw_digest,
+        "retrieval_evidence_sha256": hashlib.sha256(retrieval_bytes).hexdigest(),
+        "source_index_sha256": hashlib.sha256(index_bytes).hexdigest(),
+        "queue_sha256": hashlib.sha256(queue_bytes).hexdigest(),
+        "manifest_count": len(requests),
+        "manifest_excluded_count": len(requests) - len(queue),
+        "queue_count": len(queue),
+        "archive_only_slug_count": len(archive_only),
+        "production_lease_authorized": False,
+        "archive_completeness_claimed": False,
+    }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(output, "w") as package:
+        package.writestr(ZipInfo("queue.jsonl"), queue_bytes)
+        package.writestr(
+            ZipInfo("receipt.json"), json.dumps(receipt, sort_keys=True).encode() + b"\n"
+        )
+    return receipt
 
 
 def main() -> int:
