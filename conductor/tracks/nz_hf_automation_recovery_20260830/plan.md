@@ -47,3 +47,43 @@
   construction, restoration, verification, reconciliation and approved
   offline analysis are not subject to that window. No changes to the
   disabled source monitor, live limits, rights or external storage scope.
+
+
+## Durable private raw handoff — 2026-12-04
+
+- [ ] Receive bound queue verification #469. Add a small stored ZIP handoff
+  using the existing original-byte inventory verifier, selected-request ID
+  equality and sidecar digests. Require immutable private storage revision,
+  readback byte equality and restoration verification before credit. This
+  tranche is candidate code and fictional tests only.
+- [ ] Qualify explicit NZ source/read and private raw-content destination
+  scope before enabling the worker. Do not infer raw-content permission from
+  the separate private source-index dataset. Configure a scoped storage
+  credential and owner-controlled scope; no new credentials in git or logs.
+- [ ] Integrate receiving and retention into the actual worker and keep
+  original bytes out of public Actions artifacts. Preserve the legacy monitor
+  disabled; retain failed leases for exact recovery rather than recapture.
+
+
+### Worker integration candidate
+
+The existing manual real-backfill worker is proposed to accept only a fresh
+digest-bound controller, verify a sealed private queue and slice the exact
+selected records before persisting a lease. The old raw GitHub artifact
+handoff and redundant curl source probe are removed from this path.
+Activation requires an independently approved NZ source/raw-storage scope,
+a configured `nz-live-capture` environment and `AUTONOMOUS_NZ_CAPTURE_ENABLED`.
+The owner-controlled environment secret `NZ_CAPTURE_SCOPE_JSON` binds schema
+`fyi-archive.nz-bound-capture-scope.v1`, source run, queue storage revision,
+queue package and queue digests, manifest revision, separate existing private
+raw repository, maximum end offset, expiry and authorization digest.
+These fields record an authorization boundary; they do not grant rights.
+The current checkpoint/queue dataset is not the raw destination. The source
+start is checked again after reservation and the runtime must fit the source
+scope expiry; the existing minimum two-second pacing is preserved. The
+approved scope secret is not echoed or passed as a public workflow input.
+The worker verifies private readback and original inventory before credit,
+and leaves failed leases held with sanitized failure markers. No raw objects
+are uploaded to public Actions artifacts. Keep monitor disabled until its
+dispatch and recovery contract is separately reconciled. Scope remains
+unconfigured and no live work is authorized by this candidate.
