@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 import re
+from copy import deepcopy
 from itertools import pairwise
 from operator import itemgetter
 from typing import Any
@@ -12,7 +12,9 @@ STATE_SCHEMA = "fyi-archive.nz-real-backfill-state.v1"
 
 
 def new_state(
-    *, queue_count: int, completed: list[dict[str, Any]] | None = None,
+    *,
+    queue_count: int,
+    completed: list[dict[str, Any]] | None = None,
     queue_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Create an empty controller state with optional reconciled ranges."""
@@ -63,7 +65,11 @@ def validate_state(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def reserve_range(
-    state: dict[str, Any], *, start_offset: int, batch_size: int, run_id: int,
+    state: dict[str, Any],
+    *,
+    start_offset: int,
+    batch_size: int,
+    run_id: int,
     queue_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Reserve one range, rejecting completed or concurrently leased work."""

@@ -167,9 +167,7 @@ def test_receive_queue_reads_only_exact_private_revision(tmp_path: Path, monkeyp
 
     monkeypatch.setattr(mirror, "HfApi", FakeApi)
     monkeypatch.setattr(mirror, "hf_hub_download", download)
-    assert mirror.receive_queue(
-        "456", digest, revision, "fictional-token", tmp_path
-    ) == source
+    assert mirror.receive_queue("456", digest, revision, "fictional-token", tmp_path) == source
     assert observed["revision"] == revision
     assert observed["filename"] == f"nz-backfill-queue/456/{digest}.zip"
     monkeypatch.setattr(

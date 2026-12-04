@@ -128,7 +128,8 @@ def test_bound_controller_cli_requires_actual_verified_queue_package(tmp_path) -
     assert "pinned queue package" in result.stderr
     assert not output.exists()
     result = subprocess.run(
-        command + [
+        [
+            *command,
             "--queue-package",
             str(package),
             "--queue-package-sha256",

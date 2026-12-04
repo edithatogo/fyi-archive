@@ -220,7 +220,8 @@ def verify_queue_package(
         with ZipFile(source) as package:
             members = package.infolist()
             if len(members) != 2 or {item.filename for item in members} != {
-                "queue.jsonl", "receipt.json",
+                "queue.jsonl",
+                "receipt.json",
             }:
                 raise ValueError("unexpected queue package members")
             if any(item.compress_type != ZIP_STORED for item in members):
@@ -240,8 +241,11 @@ def verify_queue_package(
     ):
         raise ValueError("queue manifest revision mismatch")
     for key in (
-        "manifest_sha256", "raw_cdx_sha256", "retrieval_evidence_sha256",
-        "source_index_sha256", "queue_sha256",
+        "manifest_sha256",
+        "raw_cdx_sha256",
+        "retrieval_evidence_sha256",
+        "source_index_sha256",
+        "queue_sha256",
     ):
         value = receipt.get(key)
         if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
@@ -264,10 +268,10 @@ def verify_queue_package(
         or type(excluded) is not int
         or excluded < 0
         or manifest_count != count + excluded
-        or type(archive_only) is not int
-        or archive_only < 0
     ):
         raise ValueError("queue receipt count accounting mismatch")
+    if type(archive_only) is not int or archive_only < 0:
+        raise ValueError("queue receipt archive-only count is invalid")
     previous_id = 0
     slugs: set[str] = set()
     for row in rows:
@@ -282,7 +286,8 @@ def verify_queue_package(
         if slug in {".", ".."} or slug in slugs:
             raise ValueError("duplicate or unsafe request slug")
         if row.get("source_url") not in {
-            f"https://fyi.org.nz/request/{slug}", f"https://www.fyi.org.nz/request/{slug}",
+            f"https://fyi.org.nz/request/{slug}",
+            f"https://www.fyi.org.nz/request/{slug}",
         }:
             raise ValueError("queue source URL does not match NZ request identity")
         previous_id = identity

@@ -68,8 +68,11 @@ def main() -> None:
                     if not token or args.queue_storage_revision is None:
                         parser.error("private queue retrieval requires HF_TOKEN and exact revision")
                     package = receive_queue(
-                        args.source_run_id, args.queue_package_sha256,
-                        args.queue_storage_revision, token, Path(directory),
+                        args.source_run_id,
+                        args.queue_package_sha256,
+                        args.queue_storage_revision,
+                        token,
+                        Path(directory),
                     )
                 checked, rows = verify_queue_package(
                     package,
