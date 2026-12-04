@@ -327,9 +327,7 @@ def test_live_sync_refuses_to_drop_unmaterialized_hub_identities(
         )
         request = paths["derived_dir"] / "authority" / "1" / "request.json"
         request.parent.mkdir(parents=True)
-        request.write_text(
-            json.dumps({"request_id": 1, "content_sha256": HEX}), encoding="utf-8"
-        )
+        request.write_text(json.dumps({"request_id": 1, "content_sha256": HEX}), encoding="utf-8")
 
     def diff(**_: object) -> None:
         write_changes(

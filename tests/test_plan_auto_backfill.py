@@ -125,9 +125,7 @@ def test_plan_pending_requeues_is_complete_without_pending_batches() -> None:
 
 def test_no_dispatch_plan_distinguishes_closed_window_from_workers() -> None:
     state = {"next_id": 250001, "batches": []}
-    day = plan_auto_backfill.no_dispatch_plan(
-        state=state, id_from=1, id_to=250000, cap=0, active=0
-    )
+    day = plan_auto_backfill.no_dispatch_plan(state=state, id_from=1, id_to=250000, cap=0, active=0)
     assert day["dispatch_disposition"] == "window_closed"
     assert day["blocked_by_active_workers"] is False
     assert day["legacy_range_exhausted"] is True
