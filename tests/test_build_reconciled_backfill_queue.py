@@ -129,35 +129,40 @@ def test_hosted_queue_package_pins_inputs_and_accounts_for_archive_only(tmp_path
         }),
         encoding="utf-8",
     )
-    args = {
-        "raw_cdx": raw,
-        "source_index": index,
-        "retrieval_evidence": retrieval,
-        "captured_manifest": manifest,
-        "manifest_revision": "a" * 40,
-        "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(),
-        "source_run_id": "123",
-        "implementation_revision": "b" * 40,
-        "output": tmp_path / "queue.zip",
-    }
-    receipt = prepare_queue_package(**args)
+    manifest_digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    output = tmp_path / "queue.zip"
+
+    def prepare(expected_digest: str = manifest_digest) -> dict[str, object]:
+        return prepare_queue_package(
+            raw_cdx=raw,
+            source_index=index,
+            retrieval_evidence=retrieval,
+            captured_manifest=manifest,
+            manifest_revision="a" * 40,
+            manifest_sha256=expected_digest,
+            source_run_id="123",
+            implementation_revision="b" * 40,
+            output=output,
+        )
+
+    receipt = prepare()
     assert receipt["queue_count"] == 1
     assert receipt["archive_only_slug_count"] == 1
     assert receipt["manifest_excluded_count"] == 1
     assert receipt["production_lease_authorized"] is False
     assert receipt["archive_completeness_claimed"] is False
-    with ZipFile(args["output"]) as package:
+    with ZipFile(output) as package:
         assert set(package.namelist()) == {"queue.jsonl", "receipt.json"}
         assert hashlib.sha256(package.read("queue.jsonl")).hexdigest() == receipt["queue_sha256"]
         assert json.loads(package.read("receipt.json")) == receipt
     with pytest.raises(ValueError, match="manifest SHA-256"):
-        prepare_queue_package(**(args | {"manifest_sha256": "0" * 64}))
+        prepare("0" * 64)
     raw.write_text("[1]", encoding="utf-8")
     with pytest.raises(ValueError, match="CDX SHA-256"):
-        prepare_queue_package(**args)
+        prepare()
     retrieval.write_text(
         json.dumps({"retrieval_status": "failed", "pagination_complete": False}),
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="incomplete"):
-        prepare_queue_package(**args)
+        prepare()
