@@ -256,9 +256,9 @@ def test_manifest_rejects_cross_jurisdiction_record() -> None:
 def test_additive_reconciliation_preserves_baseline_and_rejects_conflicts(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline.json"
     delta = tmp_path / "delta.json"
-    first = {"request_id": 1, "content_sha256": "a" * 64}
-    second = {"request_id": 2, "content_sha256": "b" * 64}
-    third = {"request_id": 3, "content_sha256": "c" * 64}
+    first: dict[str, object] = {"request_id": 1, "content_sha256": "a" * 64}
+    second: dict[str, object] = {"request_id": 2, "content_sha256": "b" * 64}
+    third: dict[str, object] = {"request_id": 3, "content_sha256": "c" * 64}
 
     def write(
         path: Path, records: list[dict[str, object]], source: str = "https://fyi.org.nz/"
