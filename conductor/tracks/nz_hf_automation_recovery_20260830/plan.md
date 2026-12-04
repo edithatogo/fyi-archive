@@ -73,12 +73,15 @@ selected records before persisting a lease. The old raw GitHub artifact
 handoff and redundant curl source probe are removed from this path.
 Activation requires an independently approved NZ source/raw-storage scope,
 a configured `nz-live-capture` environment and `AUTONOMOUS_NZ_CAPTURE_ENABLED`.
-The owner-controlled `NZ_CAPTURE_SCOPE_JSON` binds schema
+The owner-controlled environment secret `NZ_CAPTURE_SCOPE_JSON` binds schema
 `fyi-archive.nz-bound-capture-scope.v1`, source run, queue storage revision,
 queue package and queue digests, manifest revision, separate existing private
 raw repository, maximum end offset, expiry and authorization digest.
 These fields record an authorization boundary; they do not grant rights.
-The current checkpoint/queue dataset is not the raw destination.
+The current checkpoint/queue dataset is not the raw destination. The source
+start is checked again after reservation and the runtime must fit the source
+scope expiry; the existing minimum two-second pacing is preserved. The
+approved scope secret is not echoed or passed as a public workflow input.
 The worker verifies private readback and original inventory before credit,
 and leaves failed leases held with sanitized failure markers. No raw objects
 are uploaded to public Actions artifacts. Keep monitor disabled until its

@@ -67,7 +67,6 @@ jobs:
       AUTO_BATCHES_REMAINING: ${{ inputs.auto_batches_remaining }}
       STATE_LABEL: ${{ inputs.state_label }}
       AUTONOMOUS_NZ_CAPTURE_ENABLED: ${{ vars.AUTONOMOUS_NZ_CAPTURE_ENABLED || 'false' }}
-      NZ_CAPTURE_SCOPE_JSON: ${{ vars.NZ_CAPTURE_SCOPE_JSON }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -89,15 +88,16 @@ jobs:
           for value in "$SOURCE_RUN_ID" "$START_OFFSET" "$BATCH_SIZE" "$MAX_RUNTIME_MINUTES" "$AUTO_BATCHES_REMAINING"; do
             [[ "$value" =~ ^[0-9]+$ ]]
           done
-          [[ "$MIN_INTERVAL" =~ ^[0-9]+([.][0-9]+)?$ ]]
+          [[ "$MIN_INTERVAL" =~ ^[0-9]+$ ]]
           test "$BATCH_SIZE" -ge 1 && test "$BATCH_SIZE" -le 100
           test "$MAX_RUNTIME_MINUTES" -ge 5 && test "$MAX_RUNTIME_MINUTES" -le 45
-          test "$MIN_INTERVAL" -ge 1
+          test "$MIN_INTERVAL" -ge 2
           test "$AUTO_BATCHES_REMAINING" -ge 0 && test "$AUTO_BATCHES_REMAINING" -le 9
           echo "END_OFFSET=$((START_OFFSET + BATCH_SIZE))" >> "$GITHUB_ENV"
       - name: Validate approved source and private storage scope
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NZ_CAPTURE_SCOPE_JSON: ${{ secrets.NZ_CAPTURE_SCOPE_JSON }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
@@ -137,13 +137,13 @@ jobs:
           hour = datetime.now(ZoneInfo("Pacific/Auckland")).hour
           if 6 <= hour < 20:
               raise SystemExit("live source dispatch window closed")
+          print(f"::add-mask::{scope['raw_repo_id']}")
           require_private_raw_dataset(HfApi(token=os.environ["HF_TOKEN"]), scope["raw_repo_id"])
           pairs = {
               "NZ_QUEUE_STORAGE_REVISION": scope["queue_storage_revision"],
               "NZ_QUEUE_PACKAGE_SHA256": scope["queue_package_sha256"],
               "NZ_MANIFEST_REVISION": scope["manifest_revision"],
               "NZ_QUEUE_SHA256": scope["queue_sha256"],
-              "HF_NZ_RAW_REPO_ID": scope["raw_repo_id"],
               "NZ_CAPTURE_SCOPE_SHA256": hashlib.sha256(
                   os.environ["NZ_CAPTURE_SCOPE_JSON"].encode()
               ).hexdigest(),
@@ -187,14 +187,30 @@ jobs:
             --queue-storage-revision "$NZ_QUEUE_STORAGE_REVISION" \
             --queue-package-sha256 "$NZ_QUEUE_PACKAGE_SHA256" \
             --manifest-revision "$NZ_MANIFEST_REVISION" \
-            --selected-output .tmp/batch_requests.jsonl
+            --selected-output .tmp/batch_requests.jsonl > "$RUNNER_TEMP/nz-queue-receive.log" 2>&1
           gh issue edit "$issue_number" --repo "$REPO" --body-file .tmp/nz-state-body.reserved.json
       - name: Capture real requests with fyi-cli
+        env:
+          NZ_CAPTURE_SCOPE_JSON: ${{ secrets.NZ_CAPTURE_SCOPE_JSON }}
         run: |
           set -euo pipefail
           umask 077
           mkdir -p data/_state data/raw/requests data/derived/requests dist
-          uv run python -c 'from datetime import datetime; from zoneinfo import ZoneInfo; assert not 6 <= datetime.now(ZoneInfo("Pacific/Auckland")).hour < 20'
+          uv run python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from datetime import UTC, datetime, timedelta
+          from zoneinfo import ZoneInfo
+
+          scope_bytes = os.environ["NZ_CAPTURE_SCOPE_JSON"].encode()
+          if hashlib.sha256(scope_bytes).hexdigest() != os.environ["NZ_CAPTURE_SCOPE_SHA256"]:
+              raise SystemExit("capture scope changed")
+          expires = datetime.fromisoformat(json.loads(scope_bytes)["expires_at"])
+          deadline = datetime.now(UTC) + timedelta(minutes=int(os.environ["MAX_RUNTIME_MINUTES"]))
+          if deadline > expires or 6 <= datetime.now(ZoneInfo("Pacific/Auckland")).hour < 20:
+              raise SystemExit("source window or scope cannot accommodate capture")
+          PY
           capture_timeout=$((MAX_RUNTIME_MINUTES * 60))
           timeout --signal=TERM --kill-after=30s "${capture_timeout}s" \
             uv run fyi-archive seed run \
@@ -275,12 +291,13 @@ jobs:
       - name: Preserve verified raw batch and check exact private readback
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          NZ_CAPTURE_SCOPE_JSON: ${{ secrets.NZ_CAPTURE_SCOPE_JSON }}
         run: |
           set -euo pipefail
           umask 077
           uv run python scripts/preserve_nz_raw_batch.py \
             --selected .tmp/batch_requests.jsonl \
-            --output .tmp/nz-durable-receipt.json
+            --output .tmp/nz-durable-receipt.json > "$RUNNER_TEMP/nz-retention.log" 2>&1
       - name: Complete durable NZ range receipt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -317,6 +334,7 @@ jobs:
         if: ${{ success() && inputs.auto_continue == true && inputs.auto_batches_remaining != '0' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          NZ_CAPTURE_SCOPE_JSON: ${{ secrets.NZ_CAPTURE_SCOPE_JSON }}
         run: |
           set -euo pipefail
           next_offset="$(uv run python scripts/nz_backfill_controller.py next --body .tmp/nz-state-body.completed.json)"

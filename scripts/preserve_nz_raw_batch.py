@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -16,7 +17,6 @@ from huggingface_hub import HfApi, hf_hub_download
 
 from fyi_archive.publish.hf_publish import sha256_file
 from fyi_archive.raw_batch_retention import MAX_RAW_BYTES, MAX_RAW_FILES, verify_raw_inventory
-
 
 INDEX_DATASET = "edithatogo/fyi-archive-nz-private-evidence"
 
@@ -44,8 +44,8 @@ def safe_relative(value: str) -> Path:
     return Path(*path.parts)
 
 
-def build_package(root: Path, output: Path, *, selected: Path) -> dict[str, Any]:
-    """Verify actual IDs, original objects, and exact sidecars before packaging."""
+def verified_files(root: Path, *, selected: Path) -> tuple[dict[str, Any], dict[str, Path]]:
+    """Verify actual IDs, original objects, and exact sidecars."""
     inventory = json.loads((root / SIDECARS[0]).read_bytes())
     verify_raw_inventory(root, inventory)
     manifest = json.loads((root / SIDECARS[1]).read_bytes())
@@ -85,6 +85,12 @@ def build_package(root: Path, output: Path, *, selected: Path) -> dict[str, Any]
         total += file.stat().st_size
     if total > MAX_PACKAGE_BYTES or len(files) > MAX_RAW_FILES + len(SIDECARS):
         raise ValueError("package exceeds retention budget")
+    return evidence, files
+
+
+def build_package(root: Path, output: Path, *, selected: Path) -> dict[str, Any]:
+    """Seal verified files into a new bounded package."""
+    evidence, files = verified_files(root, selected=selected)
     with ZipFile(output, "x", compression=ZIP_STORED) as archive:
         for name, file in files.items():
             archive.write(file, name)
@@ -118,9 +124,11 @@ def restore_and_verify(package: Path, destination: Path, *, selected: Path) -> d
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(member) as source, target.open("xb") as output:
                 shutil.copyfileobj(source, output)
-    # Reuse the same original-byte verifier and identity/sidecar checks.
-    with tempfile.TemporaryDirectory() as directory:
-        return build_package(destination, Path(directory) / "verified.zip", selected=selected)
+    # Reuse the original-byte verifier without creating another full-size ZIP.
+    evidence, files = verified_files(destination, selected=selected)
+    if names != set(files):
+        raise ValueError("restored package contains unexpected members")
+    return evidence
 
 
 def require_private_raw_dataset(api: HfApi, repo_id: str) -> Any:
@@ -219,10 +227,14 @@ def main() -> None:
     ):
         raise SystemExit("approved hosted NZ raw retention required")
     # Scope and destination are owner-controlled; never reuse index evidence by default.
+    scope_bytes = os.environ["NZ_CAPTURE_SCOPE_JSON"].encode()
+    if hashlib.sha256(scope_bytes).hexdigest() != os.environ["NZ_CAPTURE_SCOPE_SHA256"]:
+        raise SystemExit("capture scope changed before retention")
+    scope = json.loads(scope_bytes)
     receipt = preserve(
         args.root,
         selected=args.selected,
-        repo_id=os.environ["HF_NZ_RAW_REPO_ID"],
+        repo_id=scope["raw_repo_id"],
         token=os.environ["HF_TOKEN"],
         run_id=os.environ["GITHUB_RUN_ID"],
         queue_digest=os.environ["NZ_QUEUE_SHA256"],

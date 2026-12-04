@@ -127,6 +127,7 @@ def test_bound_controller_cli_requires_actual_verified_queue_package(tmp_path) -
     assert result.returncode != 0
     assert "pinned queue package" in result.stderr
     assert not output.exists()
+    selected = tmp_path / "selected.jsonl"
     result = subprocess.run(
         [
             *command,
@@ -138,6 +139,8 @@ def test_bound_controller_cli_requires_actual_verified_queue_package(tmp_path) -
             "a" * 40,
             "--source-run-id",
             "123",
+            "--selected-output",
+            str(selected),
         ],
         capture_output=True,
         text=True,
@@ -145,3 +148,4 @@ def test_bound_controller_cli_requires_actual_verified_queue_package(tmp_path) -
     )
     assert result.returncode == 0, result.stderr
     assert decode_state(output.read_text(encoding="utf-8"))["leases"][0]["run_id"] == 42
+    assert json.loads(selected.read_text(encoding="utf-8"))["request_id"] == 1

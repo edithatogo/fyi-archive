@@ -253,9 +253,10 @@ def test_private_raw_batch_reconstructs_original_bytes_and_rejects_wrong_ids(tmp
     selected.write_text('{"request_id":1}\n', encoding="utf-8")
     package = tmp_path / "batch.zip"
     assert preserve_nz_raw_batch.build_package(root, package, selected=selected) == evidence
-    assert preserve_nz_raw_batch.restore_and_verify(
-        package, tmp_path / "restore", selected=selected
-    ) == evidence
+    assert (
+        preserve_nz_raw_batch.restore_and_verify(package, tmp_path / "restore", selected=selected)
+        == evidence
+    )
     selected.write_text('{"request_id":2}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="identities"):
         preserve_nz_raw_batch.build_package(root, tmp_path / "bad.zip", selected=selected)
