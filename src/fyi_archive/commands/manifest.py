@@ -66,7 +66,9 @@ def merge(
     ] = None,
     additive_only: Annotated[
         bool,
-        typer.Option(help="Candidate union: first manifest is baseline; refuse changed identities."),
+        typer.Option(
+            help="Candidate union: first manifest is baseline; refuse changed identities."
+        ),
     ] = False,
 ) -> None:
     """Merge chunk manifests into consolidated manifest outputs."""

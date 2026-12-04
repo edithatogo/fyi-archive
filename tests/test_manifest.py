@@ -260,7 +260,9 @@ def test_additive_reconciliation_preserves_baseline_and_rejects_conflicts(tmp_pa
     second = {"request_id": 2, "content_sha256": "b" * 64}
     third = {"request_id": 3, "content_sha256": "c" * 64}
 
-    def write(path: Path, records: list[dict[str, object]], source: str = "https://fyi.org.nz/") -> None:
+    def write(
+        path: Path, records: list[dict[str, object]], source: str = "https://fyi.org.nz/"
+    ) -> None:
         path.write_text(
             json.dumps({
                 "meta": {"source": source, "record_count": len(records)},
