@@ -204,3 +204,14 @@ def test_hosted_queue_package_pins_inputs_and_accounts_for_archive_only(tmp_path
     )
     with pytest.raises(ValueError, match="incomplete"):
         prepare()
+
+
+def test_queue_rejects_malformed_rows_instead_of_counting_exclusions() -> None:
+    index = {"records": []}
+    retrieval = {"retrieval_status": "complete", "pagination_complete": True}
+    manifest = {
+        "meta": {"source": "https://fyi.org.nz/"},
+        "requests": [{"request_id": 1, "url_title": "example"}, None],
+    }
+    with pytest.raises(ValueError, match="malformed request row"):
+        build_queue(index, retrieval, manifest)

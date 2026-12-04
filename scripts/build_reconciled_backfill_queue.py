@@ -54,7 +54,9 @@ def _canonical_manifest_queue(
     request_ids: set[int | str] = set()
     titles: set[str] = set()
     for request in requests:
-        if not isinstance(request, dict) or request.get("state") == "dry-run":
+        if not isinstance(request, dict):
+            raise ValueError("malformed request row in captured manifest")
+        if request.get("state") == "dry-run":
             continue
         request_id = request.get("request_id")
         title = request.get("url_title")
