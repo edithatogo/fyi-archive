@@ -97,6 +97,6 @@ def test_monthly_publication_preserves_independent_hub_packages() -> None:
 def test_expired_backfill_artifacts_remain_a_blocking_failure() -> None:
     workflow = Path(".github/workflows/publish_archives.yml").read_text(encoding="utf-8")
     start = workflow.index('if [ "${#manifests[@]}" -lt 1 ]; then')
-    end = workflow.index("fi", start)
+    end = workflow.index("\n          fi", start)
     assert "Backfill evidence unavailable" in workflow[start:end]
     assert "exit 1" in workflow[start:end]
