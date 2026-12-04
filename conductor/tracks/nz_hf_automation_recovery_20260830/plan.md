@@ -22,3 +22,28 @@
 - [ ] Reconcile historic raw gaps and durable storage before enabling sustained backfill; do not classify temporary artifacts as public HF preservation.
 
 - [~] Follow-up: attachment discovery census, no credit for gaps, and safe CI failure reporting. Local validation passed; hosted checks and merge pending. Receipt: attachment-gap-validation.json.
+
+
+## Bound queue receiving — 2026-12-04
+
+- [ ] Receive the existing private queue producer (#465) and verify its
+  complete source receipt. The offline receiver checks exact package digest,
+  manifest revision, source run, member and queue hashes, canonical NZ IDs,
+  byte budgets and candidate-only scope before any proposed lease.
+- [ ] Establish a fresh digest-bound controller state; do not carry old
+  credits into a changed queue based on offsets or counts. The new bound
+  state requires matching queue digest at reservation and completion and
+  a structurally complete durable-readback receipt before queue credit.
+  The legacy state remains readable; this does not authenticate receipts
+  or authorize its use for a new production run.
+- [ ] Integrate the verified private HF retrieval and independent durable
+  raw-package verification into the real capture workflow before activating
+  a bound queue. Reuse fyi-cli's source boundary and the existing
+  raw-inventory verifier; no public artifacts containing unreviewed content.
+  Qualify failed readback, wrong queue, expiry, restart and rollback with
+  synthetic evidence and an explicitly authorized hosted canary.
+- [ ] Keep live source acquisition preferentially 20:00–05:59 Pacific/Auckland
+  under existing source terms, shared pacing and approved budgets. Queue
+  construction, restoration, verification, reconciliation and approved
+  offline analysis are not subject to that window. No changes to the
+  disabled source monitor, live limits, rights or external storage scope.

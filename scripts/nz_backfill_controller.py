@@ -29,6 +29,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--run-id", type=int)
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--queue-sha256")
     args = parser.parse_args()
 
     state = decode_state(args.state_file.read_text(encoding="utf-8"))
@@ -45,6 +46,7 @@ def main() -> None:
             start_offset=args.start_offset,
             batch_size=args.batch_size,
             run_id=args.run_id,
+            queue_sha256=args.queue_sha256,
         )
     elif args.action == "complete":
         if args.receipt is None:
