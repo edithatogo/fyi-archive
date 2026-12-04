@@ -108,7 +108,11 @@ and checked the uploaded bytes again. The 150-page artifact's SHA-256 is
 `f68cce624e0f56f14cb6d15ce3f9018d737cca9821dbdd8156e9d4c4ff5cc13e`.
 See [transfer run 46414654669](https://github.com/edithatogo/fyi-archive/actions/runs/46414654669)
 and [earlier-checkpoint transfer run 46416644256](https://github.com/edithatogo/fyi-archive/actions/runs/46416644256).
-The hosted queue handoff is not yet implemented or verified. The original
+A hosted queue handoff implementation is proposed: use the existing queue builder
+and private mirror, pin the public manifest commit and SHA-256, verify completed
+CDX bytes, and preserve the queue and receipt privately. Acceptance still requires
+hosted verification with a completed, authorized source inventory. No production
+lease or cutover follows from a candidate queue. The original
 61-page continuation allowance is exhausted; no further source reads are
 authorized by these preservation runs.
 

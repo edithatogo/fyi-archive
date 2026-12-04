@@ -25,6 +25,21 @@ on:
         required: false
         default: ""
         type: string
+      publish_queue:
+        description: Preserve a completed queue privately under an approved batch scope
+        required: false
+        default: false
+        type: boolean
+      manifest_revision:
+        description: Exact public manifest dataset commit for queue handoff
+        required: false
+        default: ""
+        type: string
+      manifest_sha256:
+        description: Independently recorded SHA-256 of that manifest
+        required: false
+        default: ""
+        type: string
       preserve_only:
         description: Copy the existing resume run to private Hugging Face storage without querying CDX
         required: false
@@ -49,6 +64,9 @@ jobs:
       MAX_PAGES: ${{ github.event_name == 'schedule' && '100' || inputs.max_pages }}
       MAX_RUNTIME_SECONDS: ${{ github.event_name == 'schedule' && '600' || inputs.max_runtime_seconds }}
       RESUME_RUN_ID: ${{ github.event_name == 'schedule' && '' || inputs.resume_run_id }}
+      MANIFEST_REVISION: ${{ inputs.manifest_revision }}
+      MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+      PUBLISH_QUEUE: ${{ inputs.publish_queue || false }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -76,6 +94,10 @@ jobs:
           test "$MAX_RUNTIME_SECONDS" -ge 60 && test "$MAX_RUNTIME_SECONDS" -le 900
           if [ -n "$RESUME_RUN_ID" ]; then
             [[ "$RESUME_RUN_ID" =~ ^[0-9]+$ ]]
+          fi
+          if [ "$PUBLISH_QUEUE" = "true" ]; then
+            [[ "$MANIFEST_REVISION" =~ ^[a-f0-9]{40}$ ]]
+            [[ "$MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]
           fi
       - name: Restore prior page checkpoint
         if: inputs.resume_run_id != ''
@@ -178,9 +200,13 @@ jobs:
       - name: Download current public manifest
         run: |
           set -euo pipefail
+          revision=main
+          if [ "$PUBLISH_QUEUE" = "true" ]; then
+            revision="$MANIFEST_REVISION"
+          fi
           curl --fail-with-body --location --silent --show-error \
             --retry 2 --retry-delay 30 --max-time 180 \
-            "https://huggingface.co/datasets/edithatogo/fyi-archive-nz/resolve/main/manifests/latest_manifest.json" \
+            "https://huggingface.co/datasets/edithatogo/fyi-archive-nz/resolve/$revision/manifests/latest_manifest.json" \
             --output .tmp/nz-historical-source-inputs/latest_manifest.json
           test -s .tmp/nz-historical-source-inputs/latest_manifest.json
       - name: Build and reconcile complete historical candidates
@@ -194,6 +220,43 @@ jobs:
             --historical-source-index .tmp/nz-historical-source-index.json \
             --manifest .tmp/nz-historical-source-inputs/latest_manifest.json \
             --output .tmp/nz-source-reconciliation.json
+      - name: Seal and preserve completed queue privately
+        if: inputs.publish_queue
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/huggingface
+        run: |
+          set -euo pipefail
+          uv run python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+
+          from scripts.build_reconciled_backfill_queue import prepare_queue_package
+          from scripts.mirror_nz_index_evidence import mirror, sha256_file
+
+          root = Path(".tmp/nz-historical-source-inputs")
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as directory:
+              temp = Path(directory)
+              package = temp / "queue.zip"
+              receipt = prepare_queue_package(
+                  raw_cdx=root / "internet_archive_cdx.json",
+                  source_index=Path(".tmp/nz-historical-source-index.json"),
+                  retrieval_evidence=root / "internet_archive_retrieval.json",
+                  captured_manifest=root / "latest_manifest.json",
+                  manifest_revision=os.environ["MANIFEST_REVISION"],
+                  manifest_sha256=os.environ["MANIFEST_SHA256"],
+                  source_run_id=os.environ["GITHUB_RUN_ID"],
+                  implementation_revision=os.environ["GITHUB_SHA"],
+                  output=package,
+              )
+              digest = sha256_file(package)
+              mirror(
+                  package, os.environ["GITHUB_RUN_ID"], package.stat().st_size,
+                  digest, os.environ["HF_TOKEN"], temp, namespace="nz-backfill-queue",
+              )
+              print(f"Verified private queue package: count={receipt['queue_count']}; sha256={digest}")
+          PY
       - name: Retain NZ historical evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -65,6 +65,12 @@ def test_transfer_checks_private_destination_and_remote_bytes(tmp_path: Path, mo
     assert uploaded["path_in_repo"] == remote
     assert uploaded["path_or_fileobj"] == str(source)
 
+    queue_path = mirror.mirror(
+        source, "456", 7, digest, "fictional-token", tmp_path, namespace="nz-backfill-queue"
+    )
+    assert queue_path == f"nz-backfill-queue/456/{digest}.zip"
+    assert uploaded["path_in_repo"] == queue_path
+
     monkeypatch.setattr(
         FakeApi, "dataset_info", lambda self, dataset: SimpleNamespace(id=dataset, private=False)
     )
