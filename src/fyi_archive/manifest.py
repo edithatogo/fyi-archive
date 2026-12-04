@@ -126,6 +126,38 @@ def merge_manifest_records(manifest_paths: list[Path]) -> list[dict[str, Any]]:
     return [by_request_id[request_id] for request_id in sorted(by_request_id)]
 
 
+def reconcile_additive_records(
+    manifest_paths: list[Path], *, instance_id: str, jurisdiction: str | None
+) -> list[dict[str, Any]]:
+    """Union a frozen baseline and candidate deltas; never replace conflicting records."""
+    if len(manifest_paths) < 2:
+        raise ValueError("a baseline and at least one candidate manifest are required")
+    by_request_id: dict[int, dict[str, Any]] = {}
+    source = get_instance(instance_id).source
+    expected_jurisdiction = jurisdiction.upper() if jurisdiction else None
+    for path in manifest_paths:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        validate_manifest(manifest)
+        meta = manifest["meta"]
+        observed_jurisdiction = meta.get("jurisdiction")
+        observed_jurisdiction = observed_jurisdiction.upper() if observed_jurisdiction else None
+        if meta["source"] != source or observed_jurisdiction != expected_jurisdiction:
+            raise ValueError("additive candidate source or jurisdiction mismatch")
+        seen: set[int] = set()
+        for record in manifest["requests"]:
+            request_id = record["request_id"]
+            if request_id in seen:
+                raise ValueError("duplicate request identity within additive input")
+            seen.add(request_id)
+            if record.get("state") == "dry-run":
+                raise ValueError("synthetic records are not eligible for additive reconciliation")
+            previous = by_request_id.get(request_id)
+            if previous is not None and canonical_sha256(previous) != canonical_sha256(record):
+                raise ValueError("conflicting request records require explicit reconciliation")
+            by_request_id[request_id] = record
+    return [by_request_id[key] for key in sorted(by_request_id)]
+
+
 def build_manifest(
     records: list[dict[str, Any]],
     fyi_cli_version: str,
@@ -277,9 +309,16 @@ def merge_manifests(
     fyi_cli_version: str,
     instance_id: str = DEFAULT_INSTANCE_ID,
     jurisdiction: str | None = None,
+    additive_only: bool = False,
 ) -> dict[str, Any]:
     """Merge existing manifest JSON files and write consolidated outputs."""
-    records = merge_manifest_records(manifest_paths)
+    records = (
+        reconcile_additive_records(
+            manifest_paths, instance_id=instance_id, jurisdiction=jurisdiction
+        )
+        if additive_only
+        else merge_manifest_records(manifest_paths)
+    )
     manifest = build_manifest(
         records,
         fyi_cli_version,

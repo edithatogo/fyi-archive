@@ -64,6 +64,10 @@ def merge(
         str | None,
         typer.Option(help="Optional within-instance jurisdiction (e.g. NSW)."),
     ] = None,
+    additive_only: Annotated[
+        bool,
+        typer.Option(help="Candidate union: first manifest is baseline; refuse changed identities."),
+    ] = False,
 ) -> None:
     """Merge chunk manifests into consolidated manifest outputs."""
     if not input_manifest:
@@ -77,6 +81,7 @@ def merge(
             fyi_cli_version=fyi_cli_version,
             instance_id=instance,
             jurisdiction=jurisdiction,
+            additive_only=additive_only,
         )
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error

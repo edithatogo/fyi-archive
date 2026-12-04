@@ -192,3 +192,21 @@ downloadable. Successful workflow metadata is not a durable input receipt.
   pinned public baseline, preserve identities/takedowns and refuse regressions.
   Require count and hash reconciliation, then dry-run and explicitly qualified
   publication. No public write or source read authorized by this entry.
+
+
+### Additive consolidation candidate
+
+The [October publication](https://github.com/edithatogo/fyi-archive/actions/runs/36848188458)
+proposed 205 records against 33,217 remote; [November](https://github.com/edithatogo/fyi-archive/actions/runs/41298371645)
+proposed 200. The count-regression guards correctly refused both.
+Use the existing manifest CLI's additive candidate mode, with the exact
+verified baseline as the first input and individually verified delta manifests
+after it. It rejects cross-source, cross-jurisdiction, duplicate, synthetic
+and conflicting records, rather than silently overwriting metadata or
+reconstructing absent bytes. Historical versions remain immutable. A
+conflicting overlap requires a provenance-reviewed update or takedown decision,
+not an override of the safety check. This is offline candidate construction;
+the source/rights and destination gates, exact Hub parent revision,
+independent union/readback receipt and receiving verification remain necessary
+before any automatic publication. The scheduled workflow still refuses
+unavailable evidence.
