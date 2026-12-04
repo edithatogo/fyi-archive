@@ -90,7 +90,7 @@ def test_nz_real_backfill_uses_global_durable_range_lease() -> None:
 def test_monthly_publication_preserves_independent_hub_packages() -> None:
     workflow = Path(".github/workflows/publish_archives.yml").read_text(encoding="utf-8")
     start = workflow.index("commit_info = publish_folder_to_hf(")
-    end = workflow.index("print(\"hf manifest sha256\"", start)
+    end = workflow.index('print("hf manifest sha256"', start)
     assert "clean_stale=False" in workflow[start:end]
 
 
