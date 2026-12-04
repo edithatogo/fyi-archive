@@ -226,6 +226,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_HOME: ${{ runner.temp }}/huggingface
         run: |
+          set -euo pipefail
           uv run python - <<'PY'
           import os
           import tempfile
