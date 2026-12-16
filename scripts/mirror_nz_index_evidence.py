@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from huggingface_hub import HfApi, hf_hub_download
 
@@ -56,21 +56,34 @@ def verify_file(path: Path, size: int, digest: str) -> None:
         raise ValueError("artifact size or SHA-256 mismatch")
 
 
-def mirror(artifact: Path, run_id: str, size: int, digest: str, token: str, temp: Path) -> str:
+def mirror(
+    artifact: Path,
+    run_id: str,
+    size: int,
+    digest: str,
+    token: str,
+    temp: Path,
+    *,
+    namespace: Literal["nz-source-index", "nz-backfill-queue"] = "nz-source-index",
+) -> str:
     """Copy to the private dataset and read back exact remote bytes."""
+    if namespace not in {"nz-source-index", "nz-backfill-queue"}:
+        raise ValueError("unknown NZ evidence namespace")
+    if not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("source run ID must be numeric")
     verify_file(artifact, size, digest)
     api = HfApi(token=token)
     info = api.dataset_info(DATASET)
     if info.id != DATASET or info.private is not True:
         raise ValueError("destination must be the expected private dataset")
-    remote_path = f"nz-source-index/{run_id}/{digest}.zip"
+    remote_path = f"{namespace}/{run_id}/{digest}.zip"
     if not api.file_exists(repo_id=DATASET, repo_type="dataset", filename=remote_path):
         api.upload_file(
             path_or_fileobj=str(artifact),
             path_in_repo=remote_path,
             repo_id=DATASET,
             repo_type="dataset",
-            commit_message=f"Preserve NZ source index from run {run_id}",
+            commit_message=f"Preserve NZ evidence from run {run_id}",
         )
     downloaded = hf_hub_download(
         repo_id=DATASET,
