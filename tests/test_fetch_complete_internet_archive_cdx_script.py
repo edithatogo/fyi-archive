@@ -133,6 +133,15 @@ def test_resumes_hash_verified_page_checkpoint(
     assert payload["from_timestamp"] == "2015"
     assert payload["to_timestamp"] == "2019"
     assert payload["include_urlkey"] is True
+    assert payload["pagination_complete"] is True
+    assert (
+        payload["response_sha256"] == fetch_script.hashlib.sha256(output.read_bytes()).hexdigest()
+    )
+    checkpoint = json.loads((output.with_suffix(".pages") / "checkpoint.json").read_text())
+    assert payload["checkpoint"] == {**checkpoint, "page_count": 1, "resumable": False}
+    assert checkpoint["completed_pages"] == checkpoint["next_page"] == 1
+    assert checkpoint["record_count"] == payload["record_count"] == 1
+    assert checkpoint["next_resume_key"] is None
     assert observed["max_stall_seconds"] == 60
     assert observed["from_timestamp"] == "2015"
     assert observed["to_timestamp"] == "2019"

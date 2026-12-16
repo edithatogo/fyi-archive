@@ -25,17 +25,23 @@ on:
         required: false
         default: ""
         type: string
+      preserve_only:
+        description: Copy the existing resume run to private Hugging Face storage without querying CDX
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: read
   contents: read
 
 concurrency:
-  group: nz-historical-source-index
+  group: ${{ inputs.preserve_only && 'nz-historical-evidence-transfer' || 'nz-historical-source-index' }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: ${{ !inputs.preserve_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -199,3 +205,32 @@ jobs:
             .tmp/nz-historical-source-inputs
             .tmp/nz-historical-source-index.json
             .tmp/nz-source-reconciliation.json
+
+  preserve:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result != 'skipped' || inputs.preserve_only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_RUN_ID: ${{ inputs.preserve_only && inputs.resume_run_id || github.run_id }}
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        timeout-minutes: 5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: ".python-version"
+      - name: Install dependencies
+        run: timeout --signal=TERM --kill-after=15s 300s uv sync --extra dev --frozen
+      - name: Mirror and verify private index evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: ${{ runner.temp }}/huggingface
+        run: uv run python scripts/mirror_nz_index_evidence.py "$SOURCE_RUN_ID"

@@ -121,6 +121,14 @@ def request_attachments(
         elif isinstance(value, list):
             remaining.extend(value)
     origin = urlsplit(page_url)
+    response_paths = (origin.path + "/response/",)
+    request_id = str(payload.get("id", ""))
+    if (
+        request_id.isascii()
+        and request_id.isdecimal()
+        and origin.path.startswith(f"/request/{request_id}-")
+    ):
+        response_paths += (f"/request/{request_id}/response/",)
     attachments: dict[str, str | None] = {}
 
     def collect(reference: object, content_type: object) -> None:
@@ -129,7 +137,7 @@ def request_attachments(
         url = _safe_locator(urljoin(page_url, reference))
         target = urlsplit(url)
         on_request = (
-            target.path.startswith(origin.path + "/response/")
+            target.path.startswith(response_paths)
             and "/attach/" in target.path
             and "/attach/html/" not in target.path
         )
