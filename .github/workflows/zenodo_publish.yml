@@ -46,7 +46,7 @@ jobs:
           uv run python scripts/update_citation_doi.py "$DOI"
 
       - name: Create DOI update pull request
-        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ secrets.WORKFLOW_PAT }}
           commit-message: "docs: update Zenodo DOI citation"
