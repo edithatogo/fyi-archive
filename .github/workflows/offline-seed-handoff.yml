@@ -93,11 +93,3 @@ jobs:
       - name: Report offline seed coverage
         # Codecov combines this test's measured lines with the full suite's report.
         run: .venv/bin/python -m coverage xml --fail-under=0 -o coverage-offline-seed.xml
-      - name: Upload offline seed coverage to Codecov
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
-        with:
-          disable_search: true
-          fail_ci_if_error: true
-          files: ./coverage-offline-seed.xml
-          flags: offline-seed
-          use_oidc: true
