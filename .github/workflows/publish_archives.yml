@@ -108,11 +108,6 @@ jobs:
       ALLOW_HF_RECORD_DECREASE: ${{ inputs.allow_hf_record_decrease || false }}
       HF_REPO_ID_OVERRIDE: ${{ vars.HF_REPO_ID }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
