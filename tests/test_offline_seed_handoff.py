@@ -279,6 +279,20 @@ def test_rust_seed_deduplicates_direct_links_and_ignores_html_conversions() -> N
     }
 
 
+def test_rust_seed_accepts_numeric_attachment_url_for_the_same_request() -> None:
+    origin = "https://source.invalid"
+    page_url = f"{origin}/request/123-example-request"
+    file_path = "/request/123/response/1/attach/1/document.txt"
+    page = f'<a href="{file_path}">File</a>'.encode()
+    payload = {"id": 123}
+
+    assert request_attachments(payload, page, page_url) == {f"{origin}{file_path}": None}
+    with pytest.raises(ValueError, match="does not belong to the selected source request"):
+        request_attachments(payload, page.replace(b"/123/", b"/124/"), page_url)
+    with pytest.raises(ValueError, match="does not belong to the selected source request"):
+        request_attachments(payload, page, f"{origin}/request/124-another-request")
+
+
 def test_seed_cli_captures_with_rust_and_resumes_without_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rust_cli: Path
 ) -> None:
