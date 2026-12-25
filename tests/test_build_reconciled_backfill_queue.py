@@ -5,7 +5,11 @@ from zipfile import ZipFile
 
 import pytest
 
-from scripts.build_reconciled_backfill_queue import build_queue, prepare_queue_package
+from scripts.build_reconciled_backfill_queue import (
+    build_queue,
+    prepare_queue_package,
+    verify_queue_package,
+)
 
 
 def test_build_queue_requires_complete_retrieval_and_sorts_slugs() -> None:
@@ -155,6 +159,40 @@ def test_hosted_queue_package_pins_inputs_and_accounts_for_archive_only(tmp_path
         assert set(package.namelist()) == {"queue.jsonl", "receipt.json"}
         assert hashlib.sha256(package.read("queue.jsonl")).hexdigest() == receipt["queue_sha256"]
         assert json.loads(package.read("receipt.json")) == receipt
+    package_digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    checked, rows = verify_queue_package(
+        output,
+        package_sha256=package_digest,
+        manifest_revision="a" * 40,
+        source_run_id="123",
+    )
+    assert checked == receipt
+    assert len(rows) == 1
+    assert rows[0]["request_id"] == 1
+    with pytest.raises(ValueError, match="source run"):
+        verify_queue_package(
+            output,
+            package_sha256=package_digest,
+            manifest_revision="a" * 40,
+            source_run_id="124",
+        )
+    with pytest.raises(ValueError, match="package SHA-256"):
+        verify_queue_package(
+            output,
+            package_sha256="0" * 64,
+            manifest_revision="a" * 40,
+            source_run_id="123",
+        )
+    with ZipFile(output, "w") as package:
+        package.writestr("queue.jsonl", '{"request_id": 2}\n')
+        package.writestr("receipt.json", json.dumps(receipt))
+    with pytest.raises(ValueError, match="queue SHA-256"):
+        verify_queue_package(
+            output,
+            package_sha256=hashlib.sha256(output.read_bytes()).hexdigest(),
+            manifest_revision="a" * 40,
+            source_run_id="123",
+        )
     with pytest.raises(ValueError, match="manifest SHA-256"):
         prepare("0" * 64)
     raw.write_text("[1]", encoding="utf-8")

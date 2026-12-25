@@ -179,3 +179,35 @@ def test_state_rejects_invalid_reservations_and_completion_receipts() -> None:
 def test_next_offset_advances_past_contiguous_completion() -> None:
     state = new_state(queue_count=100, completed=[{"start_offset": 0, "end_offset": 100}])
     assert next_unclaimed_offset(state) == 100
+
+
+def test_bound_queue_refuses_same_count_different_identity_and_temporary_credit() -> None:
+    state = new_state(queue_count=100, queue_sha256="a" * 64)
+    with pytest.raises(ValueError, match="queue identity"):
+        reserve_range(state, start_offset=0, batch_size=10, run_id=1, queue_sha256="b" * 64)
+    with pytest.raises(ValueError, match="queue identity"):
+        reserve_range(state, start_offset=0, batch_size=10, run_id=1)
+
+    leased = reserve_range(
+        state, start_offset=0, batch_size=10, run_id=1, queue_sha256="a" * 64
+    )
+    receipt = {"start_offset": 0, "batch_size": 10, "queue_sha256": "a" * 64}
+    with pytest.raises(ValueError, match="durable readback"):
+        complete_range(leased, run_id=1, receipt=receipt)
+    assert leased["leases"]
+    assert not leased["completed"]
+    durable = receipt | {
+        "raw_package_manifest_sha256": "b" * 64,
+        "durable_package_sha256": "c" * 64,
+        "durable_readback_sha256": "c" * 64,
+        "durable_storage_revision": "d" * 40,
+    }
+    with pytest.raises(ValueError, match="queue identity"):
+        complete_range(leased, run_id=1, receipt=durable | {"queue_sha256": "e" * 64})
+    with pytest.raises(ValueError, match="durable readback"):
+        complete_range(
+            leased, run_id=1, receipt=durable | {"durable_readback_sha256": "f" * 64}
+        )
+    assert next_unclaimed_offset(complete_range(leased, run_id=1, receipt=durable)) == 10
+    with pytest.raises(ValueError, match="historical"):
+        new_state(queue_count=100, queue_sha256="a" * 64, completed=[{"start_offset": 0, "end_offset": 10}])
