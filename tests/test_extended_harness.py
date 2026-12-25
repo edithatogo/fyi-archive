@@ -455,6 +455,7 @@ def test_run_sync_non_dry_path_advances_verified_state(tmp_path: Path, monkeypat
         dry_run=False,
     )
     assert result["verified"] is True
+    assert result["manifest_generated_at"] is None
     assert load_sync_state(tmp_path / "state.json").record_count == 0
 
 
