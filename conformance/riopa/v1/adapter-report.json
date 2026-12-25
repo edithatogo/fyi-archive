@@ -5,7 +5,7 @@
     "extension-only",
     "unmapped"
   ],
-  "fixture_sha256": "12e821a948d0621dd949646d1f531b2abbe5e5541639d19f394de0edee25f53f",
+  "fixture_sha256": "37328374d697f564d565e5611d5cf210fc8c82be66db01e5415bf6f2517db520",
   "limitations": [
     "This mapping is additive and does not assert that a complete RIOPA research object has been generated.",
     "Approximate mappings require downstream validation before any RIOPA conformance claim.",
