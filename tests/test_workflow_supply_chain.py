@@ -27,6 +27,6 @@ def test_alerted_zenodo_workflow_uses_expected_pinned_actions() -> None:
     workflow = (ROOT / ".github" / "workflows" / "preserve-foi-process-zenodo.yml").read_text(
         encoding="utf-8"
     )
-    assert workflow.count("actions/checkout@11d5960a326750d5838078e36cf38b85af677262") == 2
+    assert workflow.count("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1") == 2
     assert "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065" in workflow
     assert "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" in workflow
