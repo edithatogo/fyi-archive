@@ -28,7 +28,7 @@ and `release-please` dynamic versioning/releases.
 - **Per-item licence propagation (R-31):** the `license` + `attribution` fields
   captured per record (see fyi-cli `faithful-archive-capture`) are carried through to
   the HF dataset, the DuckDB export, and the Croissant/Frictionless metadata; mirror
-  artifacts never assert a licence broader than the source declared. Code (MIT) and
+  artifacts never assert a licence broader than the source declared. Code (Apache-2.0) and
   data (source rights) licences are kept separate in every channel.
 - Metadata: `metadata/{croissant.jsonld, frictionless.json, schema.org.jsonld}`;
   `validate_metadata.yml` CI checks schemas + cross-checks counts (HF/Zenodo/OSF parity).

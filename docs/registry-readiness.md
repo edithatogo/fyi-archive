@@ -15,7 +15,7 @@ Evidence reviewed: 2026-07-24
 `fyi-archive` is an orchestration and distribution repository. It does not
 create rights in archived material. Source-declared licences, attribution,
 rights notices, and takedown controls remain attached to archive records.
-Repository code is MIT-licensed; archived data retains source rights.
+Repository code is Apache-2.0-licensed; archived data retains source rights.
 
 The archive publication surfaces are Hugging Face for operational derived data,
 Zenodo for immutable DOI snapshots, OSF where configured, and GitHub release

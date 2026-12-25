@@ -8,7 +8,7 @@
 [![Codecov](https://codecov.io/gh/edithatogo/fyi-archive/branch/main/graph/badge.svg)](https://codecov.io/gh/edithatogo/fyi-archive)
 [![Python 3.15](https://img.shields.io/badge/python-3.15-blue)](https://www.python.org/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 ```mermaid
 flowchart LR
@@ -171,7 +171,7 @@ between requests, one concurrent) to minimise impact on source sites.
 
 ## License
 
-[MIT](LICENSE). Archived content remains © its respective contributors / source repository;
+[Apache-2.0](LICENSE). Archived content remains © its respective contributors / source repository;
 this project preserves it for research and transparency only.
 
 ## Related projects

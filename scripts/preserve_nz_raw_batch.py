@@ -13,6 +13,7 @@ from typing import Any
 from zipfile import ZIP_STORED, ZipFile
 
 from huggingface_hub import HfApi, hf_hub_download
+from huggingface_hub.hf_api import DatasetInfo
 
 from fyi_archive.publish.hf_publish import sha256_file
 from fyi_archive.raw_batch_retention import MAX_RAW_BYTES, MAX_RAW_FILES, verify_raw_inventory
@@ -84,7 +85,11 @@ def verified_files(root: Path, *, selected: Path) -> tuple[dict[str, Any], dict[
     total = 0
     for name in names:
         file = root / safe_relative(name)
-        if file.is_symlink() or not file.is_file() or not file.resolve().is_relative_to(root.resolve()):
+        if (
+            file.is_symlink()
+            or not file.is_file()
+            or not file.resolve().is_relative_to(root.resolve())
+        ):
             raise ValueError("missing or unsafe package member")
         files[name] = file
         total += file.stat().st_size
@@ -123,9 +128,12 @@ def restore_and_verify(package: Path, destination: Path, *, selected: Path) -> d
         total = 0
         for member in members:
             relative = safe_relative(member.filename)
-            if member.filename not in SIDECARS and relative.parts[:1] != ("data",):
-                if relative.parts[:2] != ("dist", "site_snapshots"):
-                    raise ValueError("unexpected package member path")
+            if (
+                member.filename not in SIDECARS
+                and relative.parts[:1] != ("data",)
+                and relative.parts[:2] != ("dist", "site_snapshots")
+            ):
+                raise ValueError("unexpected package member path")
             target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(member) as source, target.open("xb") as output:
@@ -145,12 +153,12 @@ def restore_and_verify(package: Path, destination: Path, *, selected: Path) -> d
     return evidence
 
 
-def require_private_raw_dataset(api: HfApi, repo_id: str) -> Any:
+def require_private_raw_dataset(api: HfApi, repo_id: str) -> DatasetInfo:
     """Do not treat the checkpoint dataset as a raw-content destination."""
-    if (
-        not re.fullmatch(r"edithatogo/[A-Za-z0-9_.-]+", repo_id)
-        or repo_id in {INDEX_DATASET, "edithatogo/fyi-archive-nz"}
-    ):
+    if not re.fullmatch(r"edithatogo/[A-Za-z0-9_.-]+", repo_id) or repo_id in {
+        INDEX_DATASET,
+        "edithatogo/fyi-archive-nz",
+    }:
         raise ValueError("separate approved private NZ raw dataset required")
     info = api.dataset_info(repo_id)
     if info.id != repo_id or info.private is not True:
@@ -185,7 +193,9 @@ def preserve(
         if not isinstance(parent, str) or not re.fullmatch(r"[a-f0-9]{40}", parent):
             raise ValueError("immutable destination revision required")
         revision = parent
-        if not api.file_exists(repo_id=repo_id, repo_type="dataset", filename=remote, revision=parent):
+        if not api.file_exists(
+            repo_id=repo_id, repo_type="dataset", filename=remote, revision=parent
+        ):
             commit = api.upload_file(
                 path_or_fileobj=package,
                 path_in_repo=remote,
@@ -229,7 +239,7 @@ def preserve(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("."))
+    parser.add_argument("--root", type=Path, default=Path())
     parser.add_argument("--selected", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()

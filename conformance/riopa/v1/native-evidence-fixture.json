@@ -67,7 +67,7 @@
     "research_object": {
       "title": "Representative read-only public-information archive",
       "type": "dataset",
-      "license": "MIT",
+      "license": "Apache-2.0",
       "url": "https://doi.org/10.5281/zenodo.1234567",
       "authors": [
         {

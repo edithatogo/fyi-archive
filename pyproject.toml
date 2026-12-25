@@ -8,7 +8,7 @@ version = "0.21.0"
 description = "Orchestration scaffold for gentle, read-only archival of configurable public information services."
 readme = "README.md"
 requires-python = ">=3.15.2,<3.16"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 authors = [
   { name = "Dylan Mordaunt", email = "edithatogo@users.noreply.github.com" },
 ]
@@ -27,7 +27,7 @@ keywords = [
 classifiers = [
   "Development Status :: 2 - Pre-Alpha",
   "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: MIT License",
+  "License :: OSI Approved :: Apache Software License",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3.15",
   "Topic :: Internet :: WWW/HTTP",
