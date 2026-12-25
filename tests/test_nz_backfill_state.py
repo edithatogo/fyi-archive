@@ -188,9 +188,7 @@ def test_bound_queue_refuses_same_count_different_identity_and_temporary_credit(
     with pytest.raises(ValueError, match="queue identity"):
         reserve_range(state, start_offset=0, batch_size=10, run_id=1)
 
-    leased = reserve_range(
-        state, start_offset=0, batch_size=10, run_id=1, queue_sha256="a" * 64
-    )
+    leased = reserve_range(state, start_offset=0, batch_size=10, run_id=1, queue_sha256="a" * 64)
     receipt = {"start_offset": 0, "batch_size": 10, "queue_sha256": "a" * 64}
     with pytest.raises(ValueError, match="durable readback"):
         complete_range(leased, run_id=1, receipt=receipt)
@@ -205,9 +203,11 @@ def test_bound_queue_refuses_same_count_different_identity_and_temporary_credit(
     with pytest.raises(ValueError, match="queue identity"):
         complete_range(leased, run_id=1, receipt=durable | {"queue_sha256": "e" * 64})
     with pytest.raises(ValueError, match="durable readback"):
-        complete_range(
-            leased, run_id=1, receipt=durable | {"durable_readback_sha256": "f" * 64}
-        )
+        complete_range(leased, run_id=1, receipt=durable | {"durable_readback_sha256": "f" * 64})
     assert next_unclaimed_offset(complete_range(leased, run_id=1, receipt=durable)) == 10
     with pytest.raises(ValueError, match="historical"):
-        new_state(queue_count=100, queue_sha256="a" * 64, completed=[{"start_offset": 0, "end_offset": 10}])
+        new_state(
+            queue_count=100,
+            queue_sha256="a" * 64,
+            completed=[{"start_offset": 0, "end_offset": 10}],
+        )
