@@ -108,7 +108,11 @@ and checked the uploaded bytes again. The 150-page artifact's SHA-256 is
 `f68cce624e0f56f14cb6d15ce3f9018d737cca9821dbdd8156e9d4c4ff5cc13e`.
 See [transfer run 46414654669](https://github.com/edithatogo/fyi-archive/actions/runs/46414654669)
 and [earlier-checkpoint transfer run 46416644256](https://github.com/edithatogo/fyi-archive/actions/runs/46416644256).
-The hosted queue handoff is not yet implemented or verified. The original
+A hosted queue handoff implementation is proposed: use the existing queue builder
+and private mirror, pin the public manifest commit and SHA-256, verify completed
+CDX bytes, and preserve the queue and receipt privately. Acceptance still requires
+hosted verification with a completed, authorized source inventory. No production
+lease or cutover follows from a candidate queue. The original
 61-page continuation allowance is exhausted; no further source reads are
 authorized by these preservation runs.
 
@@ -161,3 +165,52 @@ authorization and evidence for the real case remain open.
 - [ ] Require source rights, retention, removal, threat-model, and publication
   decisions for that instance before promotion.
 - [ ] Keep capture approval separate from public archive and process publication.
+
+
+## NZ publication recovery — 2026-12-04
+
+The scheduled [HF sync](https://github.com/edithatogo/fyi-archive/actions/runs/47151587940)
+verified 33,217 indexed records with zero materialised records and no added,
+updated or removed rows. The [historical controller](https://github.com/edithatogo/fyi-archive/actions/runs/47285064146)
+reports 33,244 captured records, zero pending batches and active workers, so
+it dispatched no new work. These populations are not yet reconciled.
+The [monthly publication run](https://github.com/edithatogo/fyi-archive/actions/runs/46750506324)
+failed before any publication because no merged backfill manifests remained
+downloadable. Successful workflow metadata is not a durable input receipt.
+
+- [ ] Receive the non-destructive publication repair; monthly publication
+  must never delete independent raw package/evidence roots. Missing artifacts
+  remain a blocking failure, not an empty-success publication.
+- [ ] Reconcile 33,244 controller-reported records with the 33,217 public
+  manifest IDs; verify worker age/status and lease evidence, not a count-only
+  comparison; do not force-release active leases.
+- [ ] Recover any remaining verified merge manifests by immutable receipt.
+  If unavailable, identify exact affected ranges and prepare bounded,
+  rights-approved recovery without assuming the source can be reread.
+- [ ] Seal future merge deltas and raw package inventories into approved
+  durable storage with readback receipt before marking a batch complete.
+  Use the existing capture/package and HF mirror path; Actions artifacts
+  are temporary execution evidence. Distinguish private retention from
+  permission to publish. Never derive archive completeness from record counts.
+- [ ] Consolidate independently verified, eligible manifests against the
+  pinned public baseline, preserve identities/takedowns and refuse regressions.
+  Require count and hash reconciliation, then dry-run and explicitly qualified
+  publication. No public write or source read authorized by this entry.
+
+
+### Additive consolidation candidate
+
+The [October publication](https://github.com/edithatogo/fyi-archive/actions/runs/36848188458)
+proposed 205 records against 33,217 remote; [November](https://github.com/edithatogo/fyi-archive/actions/runs/41298371645)
+proposed 200. The count-regression guards correctly refused both.
+Use the existing manifest CLI's additive candidate mode, with the exact
+verified baseline as the first input and individually verified delta manifests
+after it. It rejects cross-source, cross-jurisdiction, duplicate, synthetic
+and conflicting records, rather than silently overwriting metadata or
+reconstructing absent bytes. Historical versions remain immutable. A
+conflicting overlap requires a provenance-reviewed update or takedown decision,
+not an override of the safety check. This is offline candidate construction;
+the source/rights and destination gates, exact Hub parent revision,
+independent union/readback receipt and receiving verification remain necessary
+before any automatic publication. The scheduled workflow still refuses
+unavailable evidence.
