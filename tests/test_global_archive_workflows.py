@@ -87,18 +87,18 @@ def test_nz_source_index_uses_resumable_complete_cdx_export() -> None:
 def test_nz_real_backfill_refuses_unreconciled_queues_and_leases_next_offset() -> None:
     workflow = (WORKFLOWS / "nz_real_backfill_batch.yml").read_text(encoding="utf-8")
 
-    assert (
-        "--captured-manifest .tmp/source/nz-historical-source-inputs/latest_manifest.json"
-        in workflow
-    )
-    assert "reconciled queue does not match live captured manifest" in workflow
-    assert "manifest_live_count" in workflow
-    assert "jq -sr 'map(select(.source_url != null) | .source_url) | first // empty'" in workflow
-    assert "| head -n 1" not in workflow
+    assert "--queue-storage-revision" in workflow
+    assert "--queue-package-sha256" in workflow
+    assert "--manifest-revision" in workflow
+    assert "--selected-output .tmp/batch_requests.jsonl" in workflow
+    assert "fresh digest-bound controller state required" in workflow
+    assert "AUTONOMOUS_NZ_CAPTURE_ENABLED" in workflow
+    assert "NZ_CAPTURE_SCOPE_JSON" in workflow
+    assert "Pacific/Auckland" in workflow
+    assert "actions/download-artifact" not in workflow
     assert "nz_backfill_controller.py next" in workflow
-    assert "nz_backfill_controller.py abandon" in workflow
-    assert "steps.failure_artifact.outputs.artifact-id != ''" in workflow
-    assert 'workflow_conclusion: "failure"' in workflow
+    assert "nz_backfill_controller.py abandon" not in workflow
+    assert "lease_held:true" in workflow
     assert "next_offset=$((START_OFFSET + BATCH_SIZE))" not in workflow
     assert "NEXT_OFFSET" not in workflow
 
