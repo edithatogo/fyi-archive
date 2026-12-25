@@ -5,6 +5,21 @@ All notable changes to this project are documented here.
 This file is managed by `release-please` from Conventional Commits after the initial
 bootstrap release.
 
+## [0.21.0](https://github.com/edithatogo/fyi-archive/compare/fyi_archive-v0.20.3...fyi_archive-v0.21.0) (2026-12-25)
+
+
+### Features
+
+* durable private NZ raw batch retention and readback ([#470](https://github.com/edithatogo/fyi-archive/issues/470)) ([bf70cc2](https://github.com/edithatogo/fyi-archive/commit/bf70cc23a62922f63f698232af77a7f2a4437583))
+* pin and preserve completed NZ backfill queue privately ([#465](https://github.com/edithatogo/fyi-archive/issues/465)) ([07fe1ef](https://github.com/edithatogo/fyi-archive/commit/07fe1ef3d96b2e95164b48271f2873e94ef7af8e))
+* verify sealed NZ queue and require exact bound completion evidence ([#469](https://github.com/edithatogo/fyi-archive/issues/469)) ([3a05048](https://github.com/edithatogo/fyi-archive/commit/3a05048227d15ba0e48509fa6fc16201637df796))
+
+
+### Bug Fixes
+
+* distinguish mirror verification, source progress and dispatch disposition ([#468](https://github.com/edithatogo/fyi-archive/issues/468)) ([cf5b0d1](https://github.com/edithatogo/fyi-archive/commit/cf5b0d10dac4c45e56008dcc1acb89de5ea45e99))
+* preserve independent HF archive assets and diagnose missing merge evidence ([#467](https://github.com/edithatogo/fyi-archive/issues/467)) ([36f3404](https://github.com/edithatogo/fyi-archive/commit/36f34046af62112a3937cbcc4453f8e93adb5e2f))
+
 ## [0.20.3](https://github.com/edithatogo/fyi-archive/compare/fyi_archive-v0.20.2...fyi_archive-v0.20.3) (2026-11-29)
 
 
