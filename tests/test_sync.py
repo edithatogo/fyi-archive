@@ -222,6 +222,10 @@ def test_run_sync_live_empty_diff_restores_before_verify(tmp_path: Path, monkeyp
 
     assert summary["record_count"] == 1
     assert summary["materialized_records"] == 0
+    assert summary["observation_scope"] == "local_diff"
+    assert summary["source_discovery_performed"] is False
+    assert summary["manifest_generated_at"] == restored_manifest["meta"]["generated_at"]
+    assert load_sync_state(paths["state_path"]).last_successful_sync is None
     assert load_sync_state(paths["state_path"]).record_count == 1
 
 
@@ -305,3 +309,59 @@ def test_write_sync_health(tmp_path: Path) -> None:
     health = json.loads(health_path.read_text(encoding="utf-8"))
     assert health["sync"]["record_count"] == 3
     assert health["sync"]["verified"] is True
+
+
+def test_live_sync_refuses_to_drop_unmaterialized_hub_identities(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = sync_paths(tmp_path)
+
+    def restore(**_: object) -> None:
+        paths["manifest_path"].parent.mkdir(parents=True, exist_ok=True)
+        paths["manifest_path"].write_text(
+            json.dumps({
+                "meta": {"record_count": 2},
+                "requests": [{"request_id": 1}, {"request_id": 2}],
+            }),
+            encoding="utf-8",
+        )
+        request = paths["derived_dir"] / "authority" / "1" / "request.json"
+        request.parent.mkdir(parents=True)
+        request.write_text(json.dumps({"request_id": 1, "content_sha256": HEX}), encoding="utf-8")
+
+    def diff(**_: object) -> None:
+        write_changes(
+            paths["changes_path"],
+            added=[{"request_id": 1, "url_title": "one", "content_sha256": HEX}],
+        )
+
+    def refuse_publish(**_: object) -> None:
+        pytest.fail("a partial local corpus must not be published")
+
+    monkeypatch.setattr("fyi_archive.sync.restore_hf_dataset", restore)
+    monkeypatch.setattr("fyi_archive.sync.run_fyi_cli_diff", diff)
+    monkeypatch.setattr("fyi_archive.sync.publish_sync_to_hf", refuse_publish)
+    with pytest.raises(RuntimeError, match="drop existing Hub request identities"):
+        run_sync(
+            **paths,
+            fyi_cli_version="1.0.0",
+            dry_run=False,
+            hf_repo_id="owner/dataset",
+            hf_token="fictional-token",
+        )
+    assert not paths["state_path"].exists()
+
+
+def test_local_sync_rejects_missing_manifest_count_before_credit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = sync_paths(tmp_path)
+    paths["manifest_path"].parent.mkdir(parents=True)
+    paths["manifest_path"].write_text('{"meta":{},"requests":[]}', encoding="utf-8")
+    monkeypatch.setattr(
+        "fyi_archive.sync.run_fyi_cli_diff",
+        lambda **_: write_changes(paths["changes_path"]),
+    )
+    with pytest.raises(ValueError, match="record count"):
+        run_sync(**paths, fyi_cli_version="1.0.0", dry_run=False)
+    assert not paths["state_path"].exists()
