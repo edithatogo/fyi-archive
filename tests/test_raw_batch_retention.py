@@ -225,7 +225,9 @@ def test_complete_attachment_census_does_not_infer_country_completeness(tmp_path
     verify_raw_inventory(tmp_path, inventory)
 
 
-def test_private_raw_batch_reconstructs_original_bytes_and_rejects_wrong_ids(tmp_path: Path) -> None:
+def test_private_raw_batch_reconstructs_original_bytes_and_rejects_wrong_ids(
+    tmp_path: Path,
+) -> None:
     root = tmp_path / "capture"
     make_capture(root)
     inventory = build_raw_inventory(root, expected_requests=1)
