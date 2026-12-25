@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 This file is managed by `release-please` from Conventional Commits after the initial
 bootstrap release.
 
+## [0.21.1](https://github.com/edithatogo/fyi-archive/compare/fyi_archive-v0.21.0...fyi_archive-v0.21.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** repair Ruff and lockfile, relicense code to Apache-2.0 ([#483](https://github.com/edithatogo/fyi-archive/issues/483)) ([e3155fc](https://github.com/edithatogo/fyi-archive/commit/e3155fca1827b8905ff04d88c237ab332ffa3152))
+
 ## [0.21.0](https://github.com/edithatogo/fyi-archive/compare/fyi_archive-v0.20.3...fyi_archive-v0.21.0) (2026-12-25)
 
 
