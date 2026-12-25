@@ -110,7 +110,7 @@ Per the **Intellectual Property Office of New Zealand (IPONZ)**:
    (CC BY 4.0 / "no known rights" / other) and any attribution text.
 3. **Code vs data licence separation.**
    - **Code** (this repository, `fyi-cli`, and the orchestration/adapter source) is
-     **MIT** — see [`LICENSE`](../LICENSE).
+     **Apache-2.0** — see [`LICENSE`](../LICENSE).
    - **Archived data** retains the rights status of the source. NZ material is
      described under the NZ provisions above; AU material is described under the
      Copyright Act 1968 (Cth), source terms, and item-level notices. The archive

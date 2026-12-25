@@ -17,7 +17,7 @@ instance registry:
 - language metadata derived from the registered locale;
 - text-retrieval, no-annotation, and external-source metadata;
 - `license: other` for all archive datasets, because the source records do not inherit
-  the orchestration code's MIT licence;
+  the orchestration code's Apache-2.0 licence;
 - operational status, canonical source, acquisition modes, intended use, rights,
   limitations, and citation metadata on every card.
 

@@ -129,7 +129,7 @@ source-specific unavailable values remain null rather than being inferred.
 
 Public availability does not create a blanket reuse licence. Archived records retain
 their source rights, attribution, privacy, and takedown constraints; the repository
-code alone is MIT-licensed. Coverage is point-in-time and may be incomplete. No
+code alone is Apache-2.0-licensed. Coverage is point-in-time and may be incomplete. No
 percentage coverage is claimed without a defensible source denominator. See the
 [copyright](https://github.com/edithatogo/fyi-archive/blob/main/docs/copyright-and-licensing.md),
 [ethics](https://github.com/edithatogo/fyi-archive/blob/main/docs/ethics-and-compliance.md),

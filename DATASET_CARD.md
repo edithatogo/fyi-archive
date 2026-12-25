@@ -115,7 +115,7 @@ the [NZGOAL](https://www.data.govt.nz/manage-data/policies/nzgoal) framework or
 ([Copyright Act 1994 s.27](https://www.legislation.govt.nz/act/public/1994/0143/latest/DLM345634.html));
 Crown works otherwise attract Crown copyright (s.26, 100-year term per
 [IPONZ](https://www.iponz.govt.nz/get-ip/copyright/duration/)). Private-author request
-text remains the requester's. The repository **code** is MIT. Full provisions and
+text remains the requester's. The repository **code** is Apache-2.0. Full provisions and
 citations: [`docs/copyright-and-licensing.md`](https://github.com/edithatogo/fyi-archive/blob/main/docs/copyright-and-licensing.md).
 
 ## Citation

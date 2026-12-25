@@ -32,7 +32,7 @@ publicly available endpoints.
 Archived content is already-published, public material from the configured source. The archive
 asserts **no new rights** over it and records each item's source-declared licence
 (e.g. CC BY 4.0 under NZGOAL, "no known rights", or private-author text) in the
-manifest. The **code** in this repo is MIT; the **data** retains the source's rights
+manifest. The **code** in this repo is Apache-2.0; the **data** retains the source's rights
 status. NZ material is governed by the Copyright Act 1994 and NZGOAL; Australian
 material is governed in part by the Copyright Act 1968 (Cth) and its source terms.
 Full provisions, citations, and the instance-aware takedown process are in

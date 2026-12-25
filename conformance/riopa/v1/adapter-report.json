@@ -84,7 +84,7 @@
             "name": "Representative Maintainer"
           }
         ],
-        "license": "MIT",
+        "license": "Apache-2.0",
         "title": "Representative read-only public-information archive",
         "type": "dataset",
         "url": "https://doi.org/10.5281/zenodo.1234567"
@@ -151,8 +151,8 @@
       "classification": "exact",
       "evidence_fixture": "native-evidence-fixture.json#/native_evidence/research_object/license",
       "native_field": "research_object.license",
-      "native_value": "MIT",
-      "projected_value": "MIT",
+      "native_value": "Apache-2.0",
+      "projected_value": "Apache-2.0",
       "rationale": "The repository research-object licence is retained verbatim in the snapshot citation.",
       "riopa_field": "snapshot_manifest.citation.licence"
     },

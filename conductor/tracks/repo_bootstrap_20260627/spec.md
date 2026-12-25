@@ -20,7 +20,7 @@ workspace submodule.
 - Root config: `pyproject.toml` (uv, ruff, ty, family rule set), `VERSION`,
   `.python-version`, `Makefile`, `renovate.json`, `.gitignore`, `.env.example`.
 - Quality tooling: `.pre-commit-config.yaml`, `.markdownlint.json`, `.vale.ini`.
-- Legal/metadata: `LICENSE` (MIT), `NOTICE.md`, `SECURITY.md`, `CITATION.cff`,
+- Legal/metadata: `LICENSE` (Apache-2.0), `NOTICE.md`, `SECURITY.md`, `CITATION.cff`,
   `DATASET_CARD.md`, `.zenodo.json`, `RELEASE_NOTES.md`.
 - README with badges, mermaid architecture, directory map, workflows table,
   secrets/vars, maintenance checklist, ethics note.

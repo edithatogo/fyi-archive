@@ -84,7 +84,7 @@ and the Australian Government's copyright guidance makes clear that third-party
 rights and licence conditions still apply. The archive redistributes
 already-published public material for research and transparency under the copyright
 provisions documented in
-[`copyright-and-licensing.md`](copyright-and-licensing.md). The **code** is MIT;
+[`copyright-and-licensing.md`](copyright-and-licensing.md). The **code** is Apache-2.0;
 the **data** retains the source's rights status and is recorded per-item
 (`license` + `attribution` fields). See `NOTICE.md`.
 

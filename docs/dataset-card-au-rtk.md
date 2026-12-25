@@ -40,7 +40,7 @@ preserves source-declared licences, attribution, and rights notices and records 
 in the manifest where available. Australian copyright questions are governed in part
 by the [Copyright Act 1968 (Cth)](https://www.legislation.gov.au/C1968A00063/latest/text);
 the archive makes no determination that an individual request, response, or
-attachment is reusable. The repository code is MIT; archived data retains the rights
+attachment is reusable. The repository code is Apache-2.0; archived data retains the rights
 status of its source. See
 [`docs/copyright-and-licensing.md`](copyright-and-licensing.md).
 

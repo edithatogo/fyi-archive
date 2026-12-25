@@ -71,7 +71,7 @@ traces to, and the track(s) that satisfy it. Priorities:
 | ID | Priority | Requirement | Source clause | Track(s) |
 | --- | --- | --- | --- | --- |
 | R-30 | **M** | **Document the NZ copyright provisions** under which preservation/redistribution is permitted, with citations: Copyright Act 1994 (Crown copyright s.26 / no-copyright-in-certain-works s.27 / interpretation s.2; 100-year Crown term), the **NZGOAL** open-licensing framework (CC BY 4.0 / "no known rights"), and **IPONZ** copyright guidance. | user-supplied URLs (OECD/NZGOAL, legislation.govt.nz Copyright Act 1994, iponz.govt.nz) | `repo_bootstrap` (docs/copyright-and-licensing.md) |
-| R-31 | **M** | **Record per-item licence + attribution** (source-declared, verbatim) in the manifest for every captured record; assert **no new rights** over archived data; keep **code (MIT) vs data (source rights)** licences separate. | derived from R-30 + faithful capture | `faithful-archive-capture` (fyi-cli), `historical_seed_orchestration`, `multi_mirror_publish` |
+| R-31 | **M** | **Record per-item licence + attribution** (source-declared, verbatim) in the manifest for every captured record; assert **no new rights** over archived data; keep **code (Apache-2.0) vs data (source rights)** licences separate. | derived from R-30 + faithful capture | `faithful-archive-capture` (fyi-cli), `historical_seed_orchestration`, `multi_mirror_publish` |
 | R-32 | **M** | Provide a **takedown** contact/process for rights holders. | good-faith obligation on a public archive | `repo_bootstrap` (docs), `multi_mirror_publish` |
 
 ## 7. Could / Won't (this phase)
