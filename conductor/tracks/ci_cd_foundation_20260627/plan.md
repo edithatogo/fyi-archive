@@ -17,6 +17,12 @@
   version for patch, minor and major releases. A same-name registry copy
   remained unchanged. The TOML updater wraps strings with a `value` field.
   Recheck the selector when upgrading the action.
+- [~] Fix the two remaining failures on the [test](https://github.com/edithatogo/fyi-archive/actions/runs/51934270516)
+  and [workflow lint](https://github.com/edithatogo/fyi-archive/actions/runs/51934270430)
+  runs. Check malformed selection JSON and invalid raw directory names
+  separately. The clean source archive passed 1,009 tests with 19 skips
+  and 91.95% coverage. The pinned actionlint and Pyflakes step passed locally
+  with cache access disabled in the observer. Verify both jobs on GitHub.
 - [ ] Verify the received commit and confirm the next ordinary release PR
   updates all four version sources. No release is needed for this check.
 

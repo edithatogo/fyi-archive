@@ -65,10 +65,26 @@ jobs:
         run: |
           set -euo pipefail
           taplo fmt --check pyproject.toml
-      - name: actionlint
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          shellcheck: false
+          python-version-file: ".python-version"
+      - name: actionlint
+        env:
+          ACTIONLINT_SHA256: 6bfe0f49f0e108b9b23732baf7de63bfa4d89174fa40f9cb98feb9676df3318f
+          PYFLAKES_SHA256: b2e05e6bac8e49b67be2a6ffa63422c60f7193fc72e8180255907b41ec997dc1
+        run: |
+          set -euo pipefail
+          # This release understands cache-mode on reusable workflow calls.
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl --fail --location --silent --show-error --retry 2 --max-time 60 \
+            --proto '=https' --proto-redir '=https' \
+            https://github.com/kjanat/actionlint/releases/download/v1.17.1/actionlint_1.17.1_linux_amd64.tar.gz \
+            -o "$archive"
+          echo "$ACTIONLINT_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          echo "pyflakes==4.1.0 --hash=sha256:$PYFLAKES_SHA256" > "$RUNNER_TEMP/pyflakes.txt"
+          python -m pip install --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/pyflakes.txt"
+          "$RUNNER_TEMP/actionlint" -shellcheck='' -pyflakes="$(command -v pyflakes)"
 
   dependency-audit:
     runs-on: ubuntu-latest
