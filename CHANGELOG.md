@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 This file is managed by `release-please` from Conventional Commits after the initial
 bootstrap release.
 
+## [0.21.2](https://github.com/edithatogo/fyi-archive/compare/fyi_archive-v0.21.1...fyi_archive-v0.21.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** format NZ backfill tests ([#485](https://github.com/edithatogo/fyi-archive/issues/485)) ([2bf43da](https://github.com/edithatogo/fyi-archive/commit/2bf43dae0200bef7067e0fca25e15c3381160875))
+
 ## [0.21.1](https://github.com/edithatogo/fyi-archive/compare/fyi_archive-v0.21.0...fyi_archive-v0.21.1) (2026-12-25)
 
 
