@@ -9,7 +9,12 @@
           "type": "generic",
           "path": "VERSION"
         },
-        "src/fyi_archive/version.py"
+        "src/fyi_archive/version.py",
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='fyi-archive' && @.source.editable && @.source.editable.value=='.')].version"
+        }
       ]
     }
   }
