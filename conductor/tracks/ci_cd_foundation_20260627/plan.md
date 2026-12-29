@@ -26,6 +26,13 @@
 - [ ] Verify the received commit and confirm the next ordinary release PR
   updates all four version sources. No release is needed for this check.
 
+### 28 December 2026 follow-up to [#488](https://github.com/edithatogo/fyi-archive/pull/488)
+
+- [~] Keep the named quality check and restore direct conflict detection when
+  ordinary PR checks cannot start. Require the repository owner as both author
+  and actor, a same-repository head and the existing workflow-specific policy.
+  Verify the direct event and named completion separately after integration.
+
 ## Phase 2: Security + docs + mirror
 - [x] 2.1 `codeql.yml`, `scorecard.yml`.
 - [x] 2.2 `docs.yml` (markdownlint + vale).
