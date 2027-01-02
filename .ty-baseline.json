@@ -1,0 +1,565 @@
+{
+  "version": 0,
+  "files": {
+    "scripts/backfill_state.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 16,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 16,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 16,
+        "lineCount": 1
+      }
+    ],
+    "scripts/build_reconciled_backfill_queue.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 24,
+        "lineCount": 1
+      }
+    ],
+    "scripts/check_politeness_defaults.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 25,
+        "lineCount": 1
+      }
+    ],
+    "scripts/check_version_consistency.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 25,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 25,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 25,
+        "lineCount": 1
+      }
+    ],
+    "scripts/classify_au_rtk_replay.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 18,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 17,
+        "lineCount": 1
+      }
+    ],
+    "scripts/enrich_historical_core.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 15,
+        "endColumn": 45,
+        "lineCount": 1
+      }
+    ],
+    "scripts/fetch_complete_internet_archive_cdx.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 71,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 75,
+        "endColumn": 85,
+        "lineCount": 1
+      }
+    ],
+    "scripts/mirror_nz_index_evidence.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 60,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 37,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 45,
+        "endColumn": 71,
+        "lineCount": 1
+      }
+    ],
+    "scripts/nz_backfill_controller.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 27,
+        "endColumn": 32,
+        "lineCount": 1
+      }
+    ],
+    "scripts/plan_auto_backfill.py": [
+      {
+        "rule": "renamed-rule-in-ignore-comment",
+        "startColumn": 43,
+        "endColumn": 60,
+        "lineCount": 1
+      }
+    ],
+    "scripts/query_au_rtk_missing_canonical_cdx.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 20,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-return",
+        "startColumn": 8,
+        "endColumn": 54,
+        "lineCount": 14
+      }
+    ],
+    "scripts/rebuild_backfill_state.py": [
+      {
+        "rule": "renamed-rule-in-ignore-comment",
+        "startColumn": 57,
+        "endColumn": 74,
+        "lineCount": 1
+      }
+    ],
+    "scripts/replay_au_rtk_selection.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 19,
+        "endColumn": 84,
+        "lineCount": 1
+      }
+    ],
+    "scripts/run_au_nsw_hf_capture.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 60,
+        "endColumn": 77,
+        "lineCount": 1
+      }
+    ],
+    "scripts/run_fuzzers.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 71,
+        "endColumn": 75,
+        "lineCount": 1
+      }
+    ],
+    "scripts/sync_github_projects.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 15,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 22,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 30,
+        "endColumn": 39,
+        "lineCount": 1
+      }
+    ],
+    "scripts/validate_secrets.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 35,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 35,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/archive_package.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 39,
+        "endColumn": 54,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 58,
+        "endColumn": 73,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 77,
+        "endColumn": 92,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/backfill_verification.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 7,
+        "endColumn": 21,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 55,
+        "endColumn": 67,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 49,
+        "endColumn": 56,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 57,
+        "endColumn": 68,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/body_discovery.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 44,
+        "endColumn": 55,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/commands/discover.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 25,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/commands/doctor.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 61,
+        "endColumn": 73,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 37,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 52,
+        "endColumn": 64,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/commands/process.py": [
+      {
+        "rule": "redundant-cast",
+        "startColumn": 29,
+        "endColumn": 79,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/completeness.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 52,
+        "endColumn": 66,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 7,
+        "endColumn": 17,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/health.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 49,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 26,
+        "endColumn": 31,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 31,
+        "endColumn": 64,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 31,
+        "endColumn": 68,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 31,
+        "endColumn": 65,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 35,
+        "endColumn": 47,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/historical_core.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 15,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 15,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 20,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 7,
+        "endColumn": 18,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 7,
+        "endColumn": 18,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/historical_sources.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 26,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 7,
+        "endColumn": 18,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/instances.py": [
+      {
+        "rule": "invalid-argument-type",
+        "startColumn": 29,
+        "endColumn": 35,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/internet_archive_cdx.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 27,
+        "endColumn": 37,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 33,
+        "endColumn": 44,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 22,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/internet_archive_sites.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 15,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/manifest.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 52,
+        "endColumn": 64,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/nz_backfill_state.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 20,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-return",
+        "startColumn": 19,
+        "endColumn": 25,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 17,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-return",
+        "startColumn": 11,
+        "endColumn": 100,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/offline_seed.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 53,
+        "endColumn": 68,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/riopa_adapter.py": [
+      {
+        "rule": "invalid-argument-type",
+        "startColumn": 42,
+        "endColumn": 90,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/seed.py": [
+      {
+        "rule": "unsound-assignment",
+        "startColumn": 30,
+        "endColumn": 74,
+        "lineCount": 1
+      },
+      {
+        "rule": "unsound-assignment",
+        "startColumn": 30,
+        "endColumn": 66,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/wayback_cdx_approvals.py": [
+      {
+        "rule": "invalid-argument-type",
+        "startColumn": 29,
+        "endColumn": 35,
+        "lineCount": 1
+      }
+    ],
+    "src/fyi_archive/wayback_replay.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 30,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 15,
+        "endColumn": 30,
+        "lineCount": 1
+      },
+      {
+        "rule": "redundant-condition-strict",
+        "startColumn": 7,
+        "endColumn": 21,
+        "lineCount": 1
+      }
+    ],
+    "tests/test_offline_seed_handoff.py": [
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 15,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 17,
+        "lineCount": 1
+      },
+      {
+        "rule": "truthiness-test-of-none-union",
+        "startColumn": 11,
+        "endColumn": 17,
+        "lineCount": 1
+      }
+    ],
+    "tests/test_sync.py": [
+      {
+        "rule": "unsound-return",
+        "startColumn": 15,
+        "endColumn": 49,
+        "lineCount": 1
+      }
+    ],
+    "tests/test_version.py": [
+      {
+        "rule": "redundant-condition",
+        "startColumn": 11,
+        "endColumn": 22,
+        "lineCount": 1
+      }
+    ]
+  }
+}
