@@ -662,7 +662,6 @@ requires-dist = [
     { name = "rich", specifier = ">=13.9.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.12.0" },
     { name = "tenacity", specifier = ">=9.0.0" },
-    { name = "ty", marker = "extra == 'dev'", specifier = ">=0.0.1a0" },
     { name = "ty", marker = "extra == 'dev'", specifier = ">=1.5.0,<2" },
     { name = "typer", specifier = ">=0.16.0" },
     { name = "vulture", marker = "extra == 'dev'", specifier = ">=2.14" },
