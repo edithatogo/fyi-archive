@@ -31,11 +31,6 @@ jobs:
         run: |
           set -euo pipefail
           uv run ruff format --preview --check .
-      - name: basedpyright strict type-check baseline
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          uv run basedpyright
       - name: ty strict type check
         run: |
           set -euo pipefail
