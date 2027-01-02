@@ -19,8 +19,8 @@ keywords:
   - WACZ
   - open-data
 license: Apache-2.0
-date-released: 2026-06-27
-version: 0.1.0
+date-released: 2026-12-26
+version: 0.21.2
 repository-code: "https://github.com/edithatogo/fyi-archive"
 # repository-artifact: <Hugging Face dataset once published>
 url: "https://doi.org/10.5281/zenodo.21338285"
